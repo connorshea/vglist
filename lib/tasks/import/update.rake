@@ -26,7 +26,8 @@ namespace :import do
       "import:update:engines",
       "import:update:developers",
       "import:update:publishers",
-      "import:update:platforms"
+      "import:update:platforms",
+      "import:wikidata:games:release_dates"
     ]
 
     # Run each subtask in its own process instead of Rake::Task#invoke. Every
