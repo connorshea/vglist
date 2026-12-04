@@ -141,7 +141,7 @@ end
 
 group :test do
   # Mock network requests and prevent outgoing requests from occuring in the test suite.
-  gem 'webmock', '~> 4.0'
+  gem 'webmock', '~> 4.1'
   # Retry failed tests to reduce flakiness.
   gem 'rspec-rebound', '~> 0.2.1'
 end
