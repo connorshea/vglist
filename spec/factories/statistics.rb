@@ -15,6 +15,11 @@ FactoryBot.define do
     relationships { rand(100_000) }
     games_with_covers { rand(100_000) }
     games_with_release_dates { rand(100_000) }
+    games_with_developers { rand(100_000) }
+    games_with_publishers { rand(100_000) }
+    games_with_genres { rand(100_000) }
+    games_with_engines { rand(100_000) }
+    games_with_platforms { rand(100_000) }
     banned_users { rand(100_000) }
     unmatched_games { rand(100_000) }
     mobygames_ids { rand(100_000) }
