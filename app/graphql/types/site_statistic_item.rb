@@ -18,6 +18,11 @@ module Types::SiteStatisticItem
   field :relationships, Integer, null: false, description: "The number of Relationships at this point in time."
   field :games_with_covers, Integer, null: false, description: "The number of Games with covers at this point in time."
   field :games_with_release_dates, Integer, null: false, description: "The number of Games with release dates at this point in time."
+  field :games_with_developers, Integer, null: true, description: "The number of Games with at least one developer at this point in time. Null for snapshots taken before this was tracked."
+  field :games_with_publishers, Integer, null: true, description: "The number of Games with at least one publisher at this point in time. Null for snapshots taken before this was tracked."
+  field :games_with_genres, Integer, null: true, description: "The number of Games with at least one genre at this point in time. Null for snapshots taken before this was tracked."
+  field :games_with_engines, Integer, null: true, description: "The number of Games with at least one engine at this point in time. Null for snapshots taken before this was tracked."
+  field :games_with_platforms, Integer, null: true, description: "The number of Games with at least one platform at this point in time. Null for snapshots taken before this was tracked."
   field :banned_users, Integer, null: false, description: "The number of Banned Users at this point in time."
   field :unmatched_games, Integer, null: true, description: "The number of Unmatched Games collected via imports from external services (e.g. Steam) at this point in time."
 
