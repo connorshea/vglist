@@ -22,6 +22,11 @@ module Resolvers
           relationships: Relationship.count,
           games_with_covers: Game.joins(:cover_attachment).count,
           games_with_release_dates: Game.where.not(release_date: nil).count,
+          games_with_developers: Game.joins(:game_developers).distinct.count,
+          games_with_publishers: Game.joins(:game_publishers).distinct.count,
+          games_with_genres: Game.joins(:game_genres).distinct.count,
+          games_with_engines: Game.joins(:game_engines).distinct.count,
+          games_with_platforms: Game.joins(:game_platforms).distinct.count,
           banned_users: User.where(banned: true).count,
           unmatched_games: UnmatchedGame.count,
 

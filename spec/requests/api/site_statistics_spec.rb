@@ -56,6 +56,11 @@ RSpec.describe "Site Statistics API", type: :request do
                 relationships
                 gamesWithCovers
                 gamesWithReleaseDates
+                gamesWithDevelopers
+                gamesWithPublishers
+                gamesWithGenres
+                gamesWithEngines
+                gamesWithPlatforms
                 bannedUsers
                 unmatchedGames
                 mobygamesIds
@@ -96,6 +101,11 @@ RSpec.describe "Site Statistics API", type: :request do
             relationships: statistic.relationships,
             gamesWithCovers: statistic.games_with_covers,
             gamesWithReleaseDates: statistic.games_with_release_dates,
+            gamesWithDevelopers: statistic.games_with_developers,
+            gamesWithPublishers: statistic.games_with_publishers,
+            gamesWithGenres: statistic.games_with_genres,
+            gamesWithEngines: statistic.games_with_engines,
+            gamesWithPlatforms: statistic.games_with_platforms,
             bannedUsers: statistic.banned_users,
             unmatchedGames: statistic.unmatched_games,
             mobygamesIds: statistic.mobygames_ids,

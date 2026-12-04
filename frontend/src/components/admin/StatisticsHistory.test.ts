@@ -43,6 +43,11 @@ function statistic(overrides: Partial<StatisticRow> = {}): StatisticRow {
     relationships: 9,
     gamesWithCovers: 10,
     gamesWithReleaseDates: 11,
+    gamesWithDevelopers: null,
+    gamesWithPublishers: null,
+    gamesWithGenres: null,
+    gamesWithEngines: null,
+    gamesWithPlatforms: null,
     bannedUsers: 12,
     unmatchedGames: 13,
     mobygamesIds: 14,
@@ -156,7 +161,7 @@ describe("StatisticsHistory", () => {
     // Unchanged counts get a quiet dot.
     expect(changes[2].text()).toBe("·");
     // More banned users isn't highlighted as growth.
-    const banned = newest.findAll("td")[13];
+    const banned = newest.findAll("td")[18];
     expect(banned.find(".history-change").text()).toBe("+2");
     expect(banned.find(".history-change").classes()).not.toContain("is-up");
 

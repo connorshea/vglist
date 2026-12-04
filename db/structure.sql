@@ -1262,7 +1262,12 @@ CREATE TABLE public.statistics (
     platform_versions bigint,
     series_versions bigint,
     igdb_ids bigint,
-    unmatched_games bigint
+    unmatched_games bigint,
+    games_with_developers bigint,
+    games_with_publishers bigint,
+    games_with_genres bigint,
+    games_with_engines bigint,
+    games_with_platforms bigint
 );
 
 
@@ -3205,6 +3210,7 @@ ALTER TABLE ONLY public.game_engines
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204223000'),
 ('20261127051000'),
 ('20261127050000'),
 ('20261126210000'),

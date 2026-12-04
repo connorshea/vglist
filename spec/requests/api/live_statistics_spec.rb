@@ -49,6 +49,11 @@ RSpec.describe "Live Statistics API", type: :request do
               relationships
               gamesWithCovers
               gamesWithReleaseDates
+              gamesWithDevelopers
+              gamesWithPublishers
+              gamesWithGenres
+              gamesWithEngines
+              gamesWithPlatforms
               bannedUsers
               mobygamesIds
               pcgamingwikiIds
@@ -85,6 +90,11 @@ RSpec.describe "Live Statistics API", type: :request do
             relationships: 0,
             gamesWithCovers: 1,
             gamesWithReleaseDates: 1,
+            gamesWithDevelopers: 1,
+            gamesWithPublishers: 1,
+            gamesWithGenres: 1,
+            gamesWithEngines: 1,
+            gamesWithPlatforms: 1,
             bannedUsers: 0,
             mobygamesIds: 1,
             pcgamingwikiIds: 1,
@@ -121,6 +131,45 @@ RSpec.describe "Live Statistics API", type: :request do
         result = api_request(query_string, token: access_token)
 
         expect(result.graphql_dig(:live_statistics)).to eq({ games: 2, steamAppIds: 1 })
+      end
+
+      it "counts each game once in the game detail coverage counts" do
+        game = create(:game)
+        create_list(:game_developer, 2, game: game)
+        create_list(:game_genre, 2, game: game)
+        create_list(:game_platform, 2, game: game)
+        create(:game_publisher, game: game)
+        create(:game_engine, game: game)
+        other_game = create(:game)
+        create(:game_publisher, game: other_game)
+        create(:game_platform, game: other_game)
+        create(:game)
+
+        query_string = <<-GRAPHQL
+          query {
+            liveStatistics {
+              games
+              gamesWithDevelopers
+              gamesWithPublishers
+              gamesWithGenres
+              gamesWithEngines
+              gamesWithPlatforms
+            }
+          }
+        GRAPHQL
+
+        result = api_request(query_string, token: access_token)
+
+        expect(result.graphql_dig(:live_statistics)).to eq(
+          {
+            games: 3,
+            gamesWithDevelopers: 1,
+            gamesWithPublishers: 2,
+            gamesWithGenres: 1,
+            gamesWithEngines: 1,
+            gamesWithPlatforms: 2
+          }
+        )
       end
     end
 

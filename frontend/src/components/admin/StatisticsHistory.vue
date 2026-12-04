@@ -124,6 +124,11 @@ const GROUPS: Group[] = [
       { field: "relationships", label: "Relationships" },
       { field: "gamesWithCovers", label: "Games with Covers" },
       { field: "gamesWithReleaseDates", label: "Games with Release Dates" },
+      { field: "gamesWithDevelopers", label: "Games with Developers" },
+      { field: "gamesWithPublishers", label: "Games with Publishers" },
+      { field: "gamesWithGenres", label: "Games with Genres" },
+      { field: "gamesWithEngines", label: "Games with Engines" },
+      { field: "gamesWithPlatforms", label: "Games with Platforms" },
       { field: "bannedUsers", label: "Banned Users" },
       { field: "unmatchedGames", label: "Unmatched Games" }
     ]
