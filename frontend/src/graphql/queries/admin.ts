@@ -17,6 +17,11 @@ export const GET_LIVE_STATISTICS = gql`
       bannedUsers
       gamesWithCovers
       gamesWithReleaseDates
+      gamesWithDevelopers
+      gamesWithPublishers
+      gamesWithGenres
+      gamesWithEngines
+      gamesWithPlatforms
       mobygamesIds
       pcgamingwikiIds
       wikidataIds
@@ -109,6 +114,11 @@ export const GET_SITE_STATISTICS = gql`
         relationships
         gamesWithCovers
         gamesWithReleaseDates
+        gamesWithDevelopers
+        gamesWithPublishers
+        gamesWithGenres
+        gamesWithEngines
+        gamesWithPlatforms
         bannedUsers
         unmatchedGames
         mobygamesIds

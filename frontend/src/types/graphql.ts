@@ -774,6 +774,11 @@ export interface GetLiveStatisticsQuery {
     bannedUsers: number;
     gamesWithCovers: number;
     gamesWithReleaseDates: number;
+    gamesWithDevelopers: number | null;
+    gamesWithPublishers: number | null;
+    gamesWithGenres: number | null;
+    gamesWithEngines: number | null;
+    gamesWithPlatforms: number | null;
     mobygamesIds: number;
     pcgamingwikiIds: number;
     wikidataIds: number;
@@ -861,6 +866,11 @@ export interface GetSiteStatisticsQuery {
       relationships: number;
       gamesWithCovers: number;
       gamesWithReleaseDates: number;
+      gamesWithDevelopers: number | null;
+      gamesWithPublishers: number | null;
+      gamesWithGenres: number | null;
+      gamesWithEngines: number | null;
+      gamesWithPlatforms: number | null;
       bannedUsers: number;
       unmatchedGames: number | null;
       mobygamesIds: number;

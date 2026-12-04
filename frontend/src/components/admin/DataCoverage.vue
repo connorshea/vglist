@@ -67,7 +67,15 @@ const groups = computed(() => {
   return [
     {
       label: "Game details",
-      rows: [row("Release dates", s.gamesWithReleaseDates), row("Covers", s.gamesWithCovers)]
+      rows: [
+        row("Release dates", s.gamesWithReleaseDates),
+        row("Covers", s.gamesWithCovers),
+        row("Platforms", s.gamesWithPlatforms ?? 0),
+        row("Developers", s.gamesWithDevelopers ?? 0),
+        row("Publishers", s.gamesWithPublishers ?? 0),
+        row("Genres", s.gamesWithGenres ?? 0),
+        row("Engines", s.gamesWithEngines ?? 0)
+      ]
     },
     {
       label: "External IDs",
