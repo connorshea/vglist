@@ -52,7 +52,7 @@ describe("DataCoverage", () => {
     expect(result[0]).toEqual({ label: "Release dates", count: "720", percent: "72.0%", width: "72%", low: false });
     // Tiny shares keep a visible sliver and are flagged as low.
     expect(result[1]).toEqual({ label: "Covers", count: "6", percent: "0.6%", width: "0.8%", low: true });
-    // Snapshots from before a count was tracked come back null and read as zero.
+    // The field is nullable in the schema (older snapshots lack it), so a null still renders as zero.
     expect(result[2]).toEqual({ label: "Platforms", count: "0", percent: "0.0%", width: "0%", low: true });
     expect(result[3]).toEqual({ label: "Developers", count: "850", percent: "85.0%", width: "85%", low: false });
     expect(result[4]).toEqual({ label: "Publishers", count: "610", percent: "61.0%", width: "61%", low: false });
