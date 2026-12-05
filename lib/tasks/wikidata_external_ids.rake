@@ -92,6 +92,7 @@ namespace :vglist do
       warn "#{counts[:conflict]} IDs already belong to another game."
       warn "#{counts[:ambiguous]} IDs have several values on Wikidata."
       warn "#{counts[:invalid]} Wikidata values are invalid and #{counts[:blocklisted]} Steam app IDs are blocklisted."
+      warn "#{counts[:skipped]} changes skipped because the game changed since it was checked." unless dry_run
       warn "#{counts[:error]} IDs failed to update." unless dry_run
     end
   end
