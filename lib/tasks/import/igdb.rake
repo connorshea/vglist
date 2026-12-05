@@ -40,10 +40,9 @@ namespace :import do
 
     puts "Getting game information from IGDB..."
 
-    # Authenticate with Twitch once up front rather than per batch: the app
-    # access token is valid for weeks, so re-requesting it for every group of
-    # 50 games was one wasted OAuth round-trip per batch.
-    access_token = twitch_auth['access_token']
+    # One client for the whole run, so it authenticates with Twitch once
+    # rather than per batch: the app access token is valid for weeks.
+    igdb = IgdbClient.new
 
     fetch_progress_bar = ProgressBar.create(
       total: games.count,
@@ -67,11 +66,7 @@ namespace :import do
         limit 50;
       APICALYPSE
 
-      igdb_response = igdb_request(
-        body: igdb_body,
-        access_token: access_token,
-        endpoint: 'games'
-      )
+      igdb_response = igdb.query('games', igdb_body)
 
       igdb_response.map! do |igdb_game|
         cover_url = igdb_game.dig('cover', 'url')
@@ -398,38 +393,5 @@ namespace :import do
               wdt:P5794 ?igdbId. # Items with an IGDB ID.
       }
     SPARQL
-  end
-
-  def twitch_auth
-    http = Net::HTTP.new('id.twitch.tv', 443)
-    http.use_ssl = true
-
-    uri = URI('https://id.twitch.tv/oauth2/token')
-    uri.query = URI.encode_www_form(
-      {
-        client_id: ENV['TWITCH_CLIENT_ID'],
-        client_secret: ENV['TWITCH_CLIENT_SECRET'],
-        grant_type: 'client_credentials'
-      }
-    )
-
-    request = Net::HTTP::Post.new(uri)
-    JSON.parse(http.request(request).body)
-  end
-
-  def igdb_request(body:, access_token:, endpoint: 'games')
-    http = Net::HTTP.new('api.igdb.com', 443)
-    http.use_ssl = true
-
-    request = Net::HTTP::Post.new(
-      URI("https://api.igdb.com/v4/#{endpoint}"),
-      {
-        'Client-ID' => ENV['TWITCH_CLIENT_ID'],
-        'Authorization' => "Bearer #{access_token}"
-      }
-    )
-    request.body = body
-
-    JSON.parse(http.request(request).body)
   end
 end
