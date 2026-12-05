@@ -248,7 +248,7 @@ namespace 'import:wikidata' do
       release_dates = fetch_release_dates(chunk)
       games = Game.where(wikidata_id: chunk).index_by(&:wikidata_id)
 
-      # Pair each game with its fetched date, dropping (and logging) games with
+      # Pair each game with its fetched date, dropping (and counting) games with
       # no day-precision release date so the transactions below wrap only real
       # writes. Filtering first also packs each write batch with actual updates
       # instead of padding it with skipped games, so every transaction commits a
@@ -263,7 +263,7 @@ namespace 'import:wikidata' do
         release_date = release_dates[wikidata_id]
         if release_date.nil?
           progress_bar.increment
-          progress_bar.log "No release dates found for #{game.name}."
+          progress_bar.log "No release dates found for #{game.name}." if ENV['DEBUG']
           no_release_date_count += 1
           next
         end
