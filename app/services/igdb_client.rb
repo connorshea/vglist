@@ -46,6 +46,9 @@ class IgdbClient
   # @return [Array<Hash>] the parsed results
   # @raise [IgdbClient::Error] on a non-success response.
   def query(endpoint, body)
+    # Authenticate before taking a turn, so a slow token request doesn't eat
+    # into the spacing between this request and the next.
+    access_token
     attempts = 0
     loop do
       wait_for_turn
