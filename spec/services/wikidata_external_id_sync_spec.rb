@@ -162,6 +162,10 @@ RSpec.describe WikidataExternalIdSync do
     expect(fake.queries.last).not_to include('P6278')
   end
 
+  it 'rejects an empty list of columns' do
+    expect { described_class.new(columns: []) }.to raise_error(ArgumentError, /No columns/)
+  end
+
   it 'leaves out deprecated statements in the query' do
     create(:game, wikidata_id: 100)
     fake = stub_wikidata(100 => {})

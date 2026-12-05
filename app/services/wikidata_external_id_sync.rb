@@ -97,6 +97,7 @@ class WikidataExternalIdSync
   def initialize(games: Game.all, columns: COLUMNS.keys, clear_missing: false, chunk_size: CHUNK_SIZE)
     unknown = columns - COLUMNS.keys
     raise ArgumentError, "Unknown columns: #{unknown.join(', ')}" if unknown.any?
+    raise ArgumentError, 'No columns to sync' if columns.empty?
 
     @games = games.where.not(wikidata_id: nil)
     @columns = columns
