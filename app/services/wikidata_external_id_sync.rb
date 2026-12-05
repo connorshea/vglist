@@ -13,7 +13,8 @@ require 'wikidata_sparql'
 #   * :add         -> vglist has no value; set Wikidata's.
 #   * :update      -> vglist has a different value; replace it with Wikidata's.
 #   * :remove      -> (Steam) an app ID that Wikidata doesn't list, while
-#                     Wikidata does list others; remove it.
+#                     Wikidata does list others; remove it. Only with
+#                     `clear_missing: true`, otherwise it's :missing.
 #   * :clear       -> Wikidata has no value at all; clear vglist's. Only with
 #                     `clear_missing: true`.
 #   * :missing     -> as :clear, but only reported (the default). Many IDs are
@@ -100,6 +101,7 @@ class WikidataExternalIdSync
   def initialize(games: Game.all, columns: COLUMNS.keys, clear_missing: false, chunk_size: CHUNK_SIZE)
     unknown = columns - COLUMNS.keys
     raise ArgumentError, "Unknown columns: #{unknown.join(', ')}" if unknown.any?
+    raise ArgumentError, 'No columns to sync' if columns.empty?
 
     @games = games.where.not(wikidata_id: nil)
     @columns = columns
@@ -202,6 +204,9 @@ class WikidataExternalIdSync
     [Result.new(**base, action: :candidate, column: column, old_value: current, new_value: best.first)]
   end
 
+  # App IDs Wikidata doesn't list are only removed with `clear_missing`, the
+  # same as single-valued IDs: they may have been added by hand in vglist, and
+  # Wikidata not listing them yet isn't a reason to throw them away.
   def plan_steam(base, current, values)
     wanted = values ? values.values.flatten.uniq : []
     return current.flat_map { |app_id| missing(base, :steam_app_ids, app_id) } if wanted.empty?
@@ -211,7 +216,8 @@ class WikidataExternalIdSync
     # a malformed one (reported as :invalid) might stand for one of ours.
     return adds unless wanted.all? { |app_id| app_id.is_a?(Integer) && app_id.positive? }
 
-    adds + (current - wanted).map { |app_id| Result.new(**base, action: :remove, column: :steam_app_ids, old_value: app_id) }
+    extra_action = @clear_missing ? :remove : :missing
+    adds + (current - wanted).map { |app_id| Result.new(**base, action: extra_action, column: :steam_app_ids, old_value: app_id) }
   end
 
   def missing(base, column, current)
