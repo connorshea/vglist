@@ -96,16 +96,16 @@ class IgdbCoverReplacement
   end
 
   # Swap a game's cover for IGDB's. Any action other than :replace is left
-  # alone. The game is re-read first: if its IGDB ID or cover changed since it
-  # was checked, the action becomes :skipped.
+  # alone. If the game's IGDB ID or cover changed since it was checked, the
+  # action becomes :skipped. That's checked before downloading, to save the
+  # download, and again with the game locked while the new cover is attached.
   #
   # @param result [Result]
   # @return [Result] the same result, updated
   def replace!(result)
     return result unless result.action == :replace
 
-    game = Game.find_by(id: result.game_id)
-    if game.nil? || game.igdb_id != result.igdb_id || game.cover.blob&.id != result.old_blob_id
+    unless unchanged?(Game.find_by(id: result.game_id), result)
       result.action = :skipped
       return result
     end
@@ -113,7 +113,7 @@ class IgdbCoverReplacement
     wait_for_download_turn
     image = RemoteImageFetcher.fetch(result.igdb_cover_url)
     begin
-      attach_cover(game, image, result)
+      attach_cover(image, result)
     ensure
       image.close
     end
@@ -208,7 +208,11 @@ class IgdbCoverReplacement
     url.sub('/t_thumb/', '/t_1080p/')
   end
 
-  def attach_cover(game, image, result)
+  def unchanged?(game, result)
+    game.present? && game.igdb_id == result.igdb_id && game.cover.blob&.id == result.old_blob_id
+  end
+
+  def attach_cover(image, result)
     # Check the file itself, not just what IGDB said about it.
     vips_image = Vips::Image.new_from_file(image.io.path)
     width = vips_image.width
@@ -219,38 +223,61 @@ class IgdbCoverReplacement
       return
     end
 
-    old_blob = game.cover.blob
-    # The sizes are created below from the file we already have, so attaching
-    # shouldn't also queue a TransformJob for each one.
-    game.skip_cover_preprocessing = true
-    game.cover.attach(
-      io: image.io,
-      filename: "#{game.id}_from_igdb.#{image.extension.presence || 'jpg'}",
-      # Recorded now so ActiveStorage doesn't queue an AnalyzeJob that
-      # downloads the cover again to find them.
-      metadata: { analyzed: true, width: width, height: height }
-    )
+    # Run jobs inline while the cover is swapped: replacing the attachment
+    # queues a PurgeJob for the old cover (and purging it queues one for each
+    # of its sizes), and a rake task's in-process job queue is dropped when it
+    # exits.
+    StorageCleanupService.with_inline_jobs do
+      game, old_blob = lock_and_attach(image, result, width, height)
+      next if game.nil?
 
-    if game.errors.any? || game.reload.cover.blob&.id == old_blob.id
-      result.action = :error
-      result.error = game.errors.full_messages.presence&.join(', ') || 'Cover could not be attached.'
-      return
+      begin
+        VariantBackfillService.new(game.cover, Game::COVER_SIZES.keys).call(original: image.io)
+      rescue *VariantBackfillService::SKIPPABLE_ERRORS => e
+        # ReadyVariant serves the original until its sizes exist.
+        result.error = "Cover replaced, but its sizes could not be created: #{e.message}"
+      end
+
+      purge_old_cover(old_blob)
     end
-
-    result.action = :replaced
-    begin
-      VariantBackfillService.new(game.cover, Game::COVER_SIZES.keys).call(original: image.io)
-    rescue *VariantBackfillService::SKIPPABLE_ERRORS => e
-      # ReadyVariant serves the original until its sizes exist.
-      result.error = "Cover replaced, but its sizes could not be created: #{e.message}"
-    end
-
-    purge_old_cover(old_blob)
   end
 
-  # Replacing the attachment queues a PurgeJob for the old cover, but a rake
-  # task's in-process job queue is dropped when it exits, so purge it here.
-  # The job does nothing if it runs after this.
+  # Attach the downloaded cover with the game locked, so an edit made since
+  # the game was checked (or during the download) isn't overwritten. Returns
+  # the game and its old cover's blob, or nil if the cover wasn't replaced.
+  def lock_and_attach(image, result, width, height)
+    Game.transaction do
+      game = Game.lock.find_by(id: result.game_id)
+      if unchanged?(game, result)
+        old_blob = game.cover.blob
+        # The sizes are created afterwards from the file we already have, so
+        # attaching shouldn't also queue a TransformJob for each one.
+        game.skip_cover_preprocessing = true
+        game.cover.attach(
+          io: image.io,
+          filename: "#{game.id}_from_igdb.#{image.extension.presence || 'jpg'}",
+          # Recorded now so ActiveStorage doesn't queue an AnalyzeJob that
+          # downloads the cover again to find them.
+          metadata: { analyzed: true, width: width, height: height }
+        )
+
+        if game.errors.any? || game.reload.cover.blob&.id == old_blob.id
+          result.action = :error
+          result.error = game.errors.full_messages.presence&.join(', ') || 'Cover could not be attached.'
+          nil
+        else
+          result.action = :replaced
+          [game, old_blob]
+        end
+      else
+        result.action = :skipped
+        nil
+      end
+    end
+  end
+
+  # The PurgeJob queued when the attachment was replaced has normally removed
+  # the old cover already; this makes sure of it.
   def purge_old_cover(blob)
     blob = ActiveStorage::Blob.find_by(id: blob.id)
     blob.purge if blob && !ActiveStorage::Attachment.exists?(blob_id: blob.id)

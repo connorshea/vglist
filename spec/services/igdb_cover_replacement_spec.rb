@@ -172,6 +172,30 @@ RSpec.describe IgdbCoverReplacement do
     expect(game.reload.cover.filename.to_s).to eq('new.jpg')
   end
 
+  it "skips a game whose cover changes while IGDB's is downloading" do
+    game = game_with_cover(100, 50)
+    stub_igdb(game => [300, 400])
+    stub_download(30, 40)
+    allow(RemoteImageFetcher).to receive(:fetch).and_wrap_original do |original, url|
+      game.cover.attach(io: StringIO.new(jpeg(100, 50)), filename: 'new.jpg', content_type: 'image/jpeg')
+      original.call(url)
+    end
+
+    expect(results.sole.action).to eq(:skipped)
+    expect(game.reload.cover.filename.to_s).to eq('new.jpg')
+  end
+
+  it "purges the old cover's sizes along with it" do
+    game = game_with_cover(100, 50)
+    VariantBackfillService.new(game.cover, Game::COVER_SIZES.keys).call
+    old_variant_blob_ids = game.cover.blob.variant_records.map { |record| record.image.blob.id }
+    stub_igdb(game => [300, 400])
+    stub_download(30, 40)
+
+    expect(results.sole.action).to eq(:replaced)
+    expect(ActiveStorage::Blob.where(id: old_variant_blob_ids)).to be_empty
+  end
+
   it 'asks IGDB once per batch, for the wide covers only' do
     wide = Array.new(3) { game_with_cover(100, 50) }
     game_with_cover(50, 100)
