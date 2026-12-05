@@ -217,6 +217,8 @@ RSpec.describe IgdbCoverReplacement do
 
     expect(results.sole.action).to eq(:skipped)
     expect(game.reload.cover.filename.to_s).to eq('new.jpg')
+    # The uploaded IGDB cover is purged rather than left unattached.
+    expect(ActiveStorage::Blob.where('filename LIKE ?', '%_from_igdb%')).to be_empty
   end
 
   it "purges the old cover's sizes along with it" do
