@@ -175,6 +175,24 @@ RSpec.describe IgdbCoverReplacement do
     expect(by_game[games.second.id].action).to eq(:replaced)
   end
 
+  it 'reports a failed upload and keeps going', :aggregate_failures do
+    games = [game_with_cover(100, 50), game_with_cover(100, 50)]
+    stub_igdb(games.index_with { [300, 400] })
+    stub_download(30, 40)
+    uploads = 0
+    allow(ActiveStorage::Blob.service).to receive(:upload).and_wrap_original do |original, *args, **kwargs, &block|
+      uploads += 1
+      raise Errno::ECONNRESET if uploads == 1
+
+      original.call(*args, **kwargs, &block)
+    end
+
+    by_game = results.index_by(&:game_id)
+
+    expect(by_game[games.first.id].to_h).to include(action: :error, error: /Connection reset/)
+    expect(by_game[games.second.id].action).to eq(:replaced)
+  end
+
   it 'skips a game whose cover changed since it was checked' do
     game = game_with_cover(100, 50)
     stub_igdb(game => [300, 400])

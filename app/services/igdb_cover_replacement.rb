@@ -123,9 +123,16 @@ class IgdbCoverReplacement
       image.close
     end
     result
-  rescue RemoteImageFetcher::Error, Vips::Error => e
-    result.action = :error
-    result.error = e.message
+  # Any failure (a download, R2 upload or database error) is reported for
+  # this game rather than ending the run, which would also lose the rest of
+  # the batch's report rows.
+  rescue StandardError => e
+    if result.action == :replaced
+      result.error = "Cover replaced, but then: #{e.message}"
+    else
+      result.action = :error
+      result.error = e.message
+    end
     result
   end
 
