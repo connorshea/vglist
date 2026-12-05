@@ -26,10 +26,12 @@ require 'wikidata_sparql'
 #                     probably duplicates, or the other game's item lost the ID
 #                     (a later run picks it up once that's fixed).
 #   * :invalid     -> Wikidata's value fails the game's validations (e.g. a
-#                     malformed ID). Nothing is changed.
+#                     malformed ID). Nothing is changed, and a malformed Steam
+#                     app ID stops the game's other Steam IDs being removed.
 #   * :blocklisted -> (Steam) Wikidata's app ID is on the Steam blocklist.
 #
-# Values vglist already matches produce no result.
+# Values vglist already matches produce no result. #apply! turns a write
+# into :skipped if the game changed since it was planned.
 #
 # Games whose item has no "instance of" (P31) statement are skipped entirely:
 # that's what a deleted or redirected (merged) item looks like, and those are
@@ -49,7 +51,9 @@ class WikidataExternalIdSync
   # Raised when too much of a chunk looks deleted to trust the response.
   class SuspiciousResultError < StandardError; end
 
-  integer = ->(value) { value.match?(/\A[1-9]\d*\z/) ? value.to_i : nil }
+  # A malformed value (e.g. "0" or "abc") is kept as is rather than dropped, so
+  # it's reported as :invalid instead of looking like the ID is missing.
+  integer = ->(value) { value.match?(/\A\d+\z/) ? value.to_i : value }
 
   # Column => Wikidata property, and how to turn a Wikidata value into the
   # value vglist stores (nil to ignore it). `multiple` columns are lists.
@@ -127,25 +131,33 @@ class WikidataExternalIdSync
   end
 
   # Carry out a planned :add, :update, :remove or :clear. Any other action is
-  # a no-op. Nothing is changed if the game's value is no longer the one that
-  # was planned against. On failure, the result's action becomes :error.
+  # a no-op. The game is locked and re-read first: if its Wikidata ID or the
+  # value changed since planning, nothing is written and the action becomes
+  # :skipped. On failure, the action becomes :error.
   #
   # @param [Result] result
   # @return [Result] the same result, updated
   def apply!(result)
     return result unless WRITE_ACTIONS.include?(result.action)
 
-    if result.column == :steam_app_ids
-      apply_steam(result)
-    else
-      game = Game.find(result.game_id)
-      game.update!(result.column => result.new_value) if game[result.column] == result.old_value
+    Game.transaction do
+      game = Game.lock.find_by(id: result.game_id)
+      if game.nil? || game.wikidata_id != result.wikidata_id ||
+         (result.column != :steam_app_ids && game[result.column] != result.old_value)
+        result.action = :skipped
+      elsif result.column == :steam_app_ids
+        apply_steam(game, result)
+      else
+        game.update!(result.column => result.new_value)
+      end
     end
 
+    release_claim(result)
     result
   rescue ActiveRecord::ActiveRecordError => e
     result.action = :error
     result.error = e.message
+    release_claim(result)
     result
   end
 
@@ -194,8 +206,12 @@ class WikidataExternalIdSync
     wanted = values ? values.values.flatten.uniq : []
     return current.flat_map { |app_id| missing(base, :steam_app_ids, app_id) } if wanted.empty?
 
-    (wanted - current).map { |app_id| Result.new(**base, action: :candidate, column: :steam_app_ids, new_value: app_id) } +
-      (current - wanted).map { |app_id| Result.new(**base, action: :remove, column: :steam_app_ids, old_value: app_id) }
+    adds = (wanted - current).map { |app_id| Result.new(**base, action: :candidate, column: :steam_app_ids, new_value: app_id) }
+    # Wikidata's list only replaces vglist's when every value on it is usable;
+    # a malformed one (reported as :invalid) might stand for one of ours.
+    return adds unless wanted.all? { |app_id| app_id.is_a?(Integer) && app_id.positive? }
+
+    adds + (current - wanted).map { |app_id| Result.new(**base, action: :remove, column: :steam_app_ids, old_value: app_id) }
   end
 
   def missing(base, column, current)
@@ -305,14 +321,19 @@ class WikidataExternalIdSync
   def fetch_values(wikidata_ids)
     column_by_property = @columns.index_by { |column| COLUMNS.fetch(column)[:property] }
     values = {}
+    live = Set.new
 
     WikidataSparql.query(values_query(wikidata_ids, column_by_property.keys)).each do |row|
       item = row[:item].to_s[%r{\Ahttp://www\.wikidata\.org/entity/Q(\d+)\z}, 1]&.to_i
       next if item.nil?
 
-      item_values = values[item] ||= {}
+      # Only items with an "instance of" row are live. A row for an external
+      # ID alone doesn't make an item count.
+      live << item if row[:property].to_s == INSTANCE_OF
       column = column_by_property[row[:property].to_s]
       next if column.nil?
+
+      item_values = values[item] ||= {}
 
       normalize = COLUMNS.fetch(column)[:normalize]
       value = row[:value].to_s
@@ -323,7 +344,7 @@ class WikidataExternalIdSync
       ((item_values[column] ||= {})[rank] ||= []) << value
     end
 
-    values
+    live.to_a.index_with { |item| values.fetch(item, {}) }
   end
 
   # One row per item and "instance of" value (to tell live items from deleted
@@ -346,14 +367,27 @@ class WikidataExternalIdSync
     SPARQL
   end
 
-  def apply_steam(result)
-    game = Game.find(result.game_id)
+  # Adds or removes one Steam app ID. Already added or already removed (e.g.
+  # by an editor since planning) is :skipped rather than an error.
+  def apply_steam(game, result)
+    if result.action == :add
+      return result.action = :skipped if game.steam_app_ids.exists?(app_id: result.new_value)
 
-    case result.action
-    when :add
       game.steam_app_ids.create!(app_id: result.new_value)
-    when :remove, :clear
-      game.steam_app_ids.find_by(app_id: result.old_value)&.destroy!
+    else
+      app_id = game.steam_app_ids.find_by(app_id: result.old_value)
+      return result.action = :skipped if app_id.nil?
+
+      app_id.destroy!
     end
+  end
+
+  # A value planned for a game that didn't end up with it is free again for
+  # later chunks, which then check the database instead.
+  def release_claim(result)
+    return if %i[add update].include?(result.action)
+
+    claimed = @claimed[result.column]
+    claimed.delete(result.new_value) if claimed[result.new_value] == result.game_id
   end
 end

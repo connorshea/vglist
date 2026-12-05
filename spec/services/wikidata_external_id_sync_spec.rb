@@ -3,8 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe WikidataExternalIdSync do
-  def stub_wikidata(items = {}, gone = [])
-    fake = FakeWikidataExternalIds.new(items, gone: gone)
+  def stub_wikidata(items = {}, gone = [], untyped = [])
+    fake = FakeWikidataExternalIds.new(items, gone: gone, untyped: untyped)
     allow(WikidataSparql).to receive(:query) { |sparql| fake.query(sparql) }
     fake
   end
@@ -83,6 +83,28 @@ RSpec.describe WikidataExternalIdSync do
 
     expect(results).to eq([])
     expect(sync.skipped_count).to eq(1)
+  end
+
+  it 'skips items that still have external IDs but no "instance of" statement' do
+    create(:game, wikidata_id: 100, igdb_id: 'portal-2', mobygames_id: 5)
+    stub_wikidata({ 100 => { 'P5794' => ['portal-2'] } }, [], [100])
+
+    expect(plan(clear_missing: true)).to eq([])
+  end
+
+  it 'reports a malformed integer ID as invalid instead of missing' do
+    create(:game, wikidata_id: 100, mobygames_id: 5)
+    stub_wikidata(100 => { 'P11688' => ['0'] })
+
+    expect(plan(clear_missing: true).map(&:action)).to eq([:invalid])
+  end
+
+  it "doesn't remove Steam app IDs when one of Wikidata's is malformed" do
+    game = create(:game, wikidata_id: 100)
+    create(:steam_app_id, game: game, app_id: 1)
+    stub_wikidata(100 => { 'P1733' => ['abc'] })
+
+    expect(summary(plan)).to eq([[:invalid, :steam_app_ids, nil, 'abc']])
   end
 
   it 'refuses to trust a chunk where most items look gone' do
@@ -202,9 +224,49 @@ RSpec.describe WikidataExternalIdSync do
       sync.each_chunk { |chunk, _last_id, _size| results.concat(chunk) }
 
       game.update!(igdb_id: 'edited')
-      sync.apply!(results.first)
 
+      expect(sync.apply!(results.first).action).to eq(:skipped)
       expect(game.reload.igdb_id).to eq('edited')
+    end
+
+    it "doesn't write values fetched for a Wikidata ID the game no longer has" do
+      game = create(:game, wikidata_id: 100)
+      stub_wikidata(100 => { 'P5794' => ['portal-2'] })
+      sync = described_class.new
+      results = []
+      sync.each_chunk { |chunk, _last_id, _size| results.concat(chunk) }
+
+      game.update!(wikidata_id: 101)
+
+      expect(sync.apply!(results.first).action).to eq(:skipped)
+      expect(game.reload.igdb_id).to be_nil
+    end
+
+    it 'skips a Steam app ID that was already added' do
+      game = create(:game, wikidata_id: 100)
+      stub_wikidata(100 => { 'P1733' => ['2'] })
+      sync = described_class.new
+      results = []
+      sync.each_chunk { |chunk, _last_id, _size| results.concat(chunk) }
+
+      create(:steam_app_id, game: game, app_id: 2)
+
+      expect(sync.apply!(results.first).action).to eq(:skipped)
+    end
+
+    it 'frees a value for later chunks when the write fails' do
+      first = create(:game, wikidata_id: 100)
+      second = create(:game, wikidata_id: 101)
+      stub_wikidata(100 => { 'P5794' => ['portal-2'] }, 101 => { 'P5794' => ['portal-2'] })
+      sync = described_class.new(chunk_size: 1)
+      actions = []
+      sync.each_chunk do |results, _last_id, _size|
+        first.update!(igdb_id: 'edited') if results.first.game_id == first.id
+        actions.concat(results.map { |result| sync.apply!(result).action })
+      end
+
+      expect(actions).to eq(%i[skipped add])
+      expect(second.reload.igdb_id).to eq('portal-2')
     end
 
     it 'turns a failed write into an error' do

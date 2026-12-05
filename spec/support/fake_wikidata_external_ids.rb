@@ -9,7 +9,8 @@
 # Each item maps property IDs to values; a value is a string, or [string, rank]
 # where rank is :preferred, :normal (the default) or :deprecated. Every listed
 # item has an "instance of" statement; items not listed, and items in `gone`,
-# don't exist (like deleted or redirected items).
+# don't exist (like deleted or redirected items). Items in `untyped` have their
+# external IDs but no "instance of" statement.
 class FakeWikidataExternalIds
   ENTITY = 'http://www.wikidata.org/entity/Q'
   RANKS = {
@@ -20,9 +21,10 @@ class FakeWikidataExternalIds
 
   attr_reader :queries
 
-  def initialize(items = {}, gone: [])
+  def initialize(items = {}, gone: [], untyped: [])
     @items = items
     @gone = gone
+    @untyped = untyped
     @queries = []
   end
 
@@ -34,7 +36,7 @@ class FakeWikidataExternalIds
     ids.flat_map do |id|
       next [] if @gone.include?(id) || !@items.key?(id)
 
-      [{ item: "#{ENTITY}#{id}", property: 'P31' }] +
+      (@untyped.include?(id) ? [] : [{ item: "#{ENTITY}#{id}", property: 'P31' }]) +
         @items[id].slice(*properties).flat_map do |property, values|
           values.filter_map do |value, rank|
             rank ||= :normal
