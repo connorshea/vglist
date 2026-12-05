@@ -115,6 +115,12 @@ RSpec.describe IgdbCoverReplacement do
     expect(results(min_ratio: 1.05).sole.action).to eq(:replaced)
   end
 
+  it 'refuses a min_ratio that would accept square or wide IGDB covers', :aggregate_failures do
+    [0.0, 1, 1.0, Float::NAN].each do |ratio|
+      expect { described_class.new(client: client, min_ratio: ratio) }.to raise_error(ArgumentError, /min_ratio must be more than 1/)
+    end
+  end
+
   it 'changes nothing in a dry run' do
     game = game_with_cover(100, 50)
     stub_igdb(game => [300, 400])
@@ -124,14 +130,23 @@ RSpec.describe IgdbCoverReplacement do
     expect(a_request(:get, /images\.igdb\.com/)).not_to have_been_made
   end
 
-  it 'analyzes covers whose size was never recorded' do
+  it 'measures covers whose size was never recorded, without saving anything in a dry run', :aggregate_failures do
     game = game_with_cover(100, 50, analyzed: false)
+    updated_at = game.updated_at
     stub_igdb(game => [300, 400])
 
     result = results(dry_run: true).sole
 
     expect(result.to_h).to include(action: :replace, old_width: 100, old_height: 50)
-    expect(game.reload.cover.metadata).to include('width' => 100, 'height' => 50)
+    expect(game.reload.cover.metadata).not_to include('width', 'height')
+    expect(game.updated_at).to eq(updated_at)
+  end
+
+  it 'saves the size of a cover that was never analyzed outside a dry run' do
+    game = game_with_cover(50, 100, analyzed: false)
+
+    expect(results).to be_empty
+    expect(game.reload.cover.metadata).to include('width' => 50, 'height' => 100)
   end
 
   it "doesn't replace the cover when the downloaded image isn't portrait after all" do
@@ -156,6 +171,25 @@ RSpec.describe IgdbCoverReplacement do
 
     expect(by_game[games.first.id].action).to eq(:error)
     expect(by_game[games.first.id].error).to include('404')
+    expect(games.first.reload.cover.filename.to_s).to eq('cover.jpg')
+    expect(by_game[games.second.id].action).to eq(:replaced)
+  end
+
+  it 'reports a failed upload and keeps going', :aggregate_failures do
+    games = [game_with_cover(100, 50), game_with_cover(100, 50)]
+    stub_igdb(games.index_with { [300, 400] })
+    stub_download(30, 40)
+    uploads = 0
+    allow(ActiveStorage::Blob.service).to receive(:upload).and_wrap_original do |original, *args, **kwargs, &block|
+      uploads += 1
+      raise Errno::ECONNRESET if uploads == 1
+
+      original.call(*args, **kwargs, &block)
+    end
+
+    by_game = results.index_by(&:game_id)
+
+    expect(by_game[games.first.id].to_h).to include(action: :error, error: /Connection reset/)
     expect(games.first.reload.cover.filename.to_s).to eq('cover.jpg')
     expect(by_game[games.second.id].action).to eq(:replaced)
   end

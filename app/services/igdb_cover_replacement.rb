@@ -6,7 +6,8 @@
 #
 # Only games with both an IGDB ID and a cover are checked. A cover's size
 # comes from its blob's metadata; a blob that was never analyzed is analyzed
-# first, which downloads it once and saves its width and height.
+# first, which downloads it once and (except in a dry run) saves its width
+# and height.
 #
 # Games are worked through in ID order, a batch at a time, with one IGDB query
 # per batch for the games in it that have a wide or square cover. For each of
@@ -65,6 +66,10 @@ class IgdbCoverReplacement
   # @param min_ratio [Float] how many times taller than wide IGDB's cover must be
   # @param batch_size [Integer] games per batch, at most BATCH_SIZE
   def initialize(games: Game.all, client: IgdbClient.new, dry_run: false, min_ratio: MIN_RATIO, batch_size: BATCH_SIZE)
+    # A ratio of 1 or less would accept square or wide IGDB covers, so a typo
+    # (MIN_RATIO=abc is 0.0) would swap every wide cover for another wide one.
+    raise ArgumentError, "min_ratio must be more than 1, got #{min_ratio.inspect}" unless min_ratio.is_a?(Numeric) && min_ratio.finite? && min_ratio > 1
+
     @games = games.joins(:cover_attachment).where.not(igdb_id: [nil, ''])
     @client = client
     @dry_run = dry_run
@@ -118,9 +123,16 @@ class IgdbCoverReplacement
       image.close
     end
     result
-  rescue RemoteImageFetcher::Error, Vips::Error => e
-    result.action = :error
-    result.error = e.message
+  # Any failure (a download, R2 upload or database error) is reported for
+  # this game rather than ending the run, which would also lose the rest of
+  # the batch's report rows.
+  rescue StandardError => e
+    if result.action == :replaced
+      result.error = "Cover replaced, but then: #{e.message}"
+    else
+      result.action = :error
+      result.error = e.message
+    end
     result
   end
 
@@ -176,10 +188,21 @@ class IgdbCoverReplacement
     result
   end
 
-  # A blob's width and height, analyzing it first if that's never been done.
+  # A blob's width and height. A blob that was never analyzed is analyzed
+  # first, which saves its size. A dry run measures it without saving, since
+  # saving a blob also touches its game.
   def dimensions(blob)
-    blob.analyze unless blob.metadata.key?('width') && blob.metadata.key?('height')
-    [blob.metadata['width'], blob.metadata['height']]
+    metadata = blob.metadata
+    unless metadata.key?('width') && metadata.key?('height')
+      if @dry_run
+        analyzer = ActiveStorage.analyzers.detect { |klass| klass.accept?(blob) }
+        metadata = analyzer ? analyzer.new(blob).metadata.stringify_keys : {}
+      else
+        blob.analyze
+        metadata = blob.metadata
+      end
+    end
+    [metadata['width'], metadata['height']]
   end
 
   # Each slug's IGDB cover (url, width and height), from one query.
@@ -223,12 +246,24 @@ class IgdbCoverReplacement
       return
     end
 
+    # Upload before attaching. Attaching an IO uploads it only after the
+    # game's transaction commits, so a failed upload (an R2 hiccup, say) would
+    # leave the game pointing at a blob with no file while its old cover is
+    # queued for purging. Uploading first means a failure changes nothing.
+    new_blob = ActiveStorage::Blob.create_and_upload!(
+      io: image.io,
+      filename: "#{result.game_id}_from_igdb.#{image.extension.presence || 'jpg'}",
+      # Recorded now so ActiveStorage doesn't queue an AnalyzeJob that
+      # downloads the cover again to find them.
+      metadata: { analyzed: true, width: width, height: height }
+    )
+
     # Run jobs inline while the cover is swapped: replacing the attachment
     # queues a PurgeJob for the old cover (and purging it queues one for each
     # of its sizes), and a rake task's in-process job queue is dropped when it
     # exits.
     StorageCleanupService.with_inline_jobs do
-      game, old_blob = lock_and_attach(image, result, width, height)
+      game, old_blob = lock_and_attach(new_blob, result)
       next if game.nil?
 
       begin
@@ -240,12 +275,16 @@ class IgdbCoverReplacement
 
       purge_old_cover(old_blob)
     end
+  ensure
+    # An uploaded cover that didn't end up attached (the game changed, or the
+    # attach failed) isn't needed.
+    new_blob.purge if new_blob && !ActiveStorage::Attachment.exists?(blob_id: new_blob.id)
   end
 
-  # Attach the downloaded cover with the game locked, so an edit made since
-  # the game was checked (or during the download) isn't overwritten. Returns
-  # the game and its old cover's blob, or nil if the cover wasn't replaced.
-  def lock_and_attach(image, result, width, height)
+  # Attach the uploaded cover with the game locked, so an edit made since the
+  # game was checked (or during the download) isn't overwritten. Returns the
+  # game and its old cover's blob, or nil if the cover wasn't replaced.
+  def lock_and_attach(new_blob, result)
     Game.transaction do
       game = Game.lock.find_by(id: result.game_id)
       if unchanged?(game, result)
@@ -253,15 +292,9 @@ class IgdbCoverReplacement
         # The sizes are created afterwards from the file we already have, so
         # attaching shouldn't also queue a TransformJob for each one.
         game.skip_cover_preprocessing = true
-        game.cover.attach(
-          io: image.io,
-          filename: "#{game.id}_from_igdb.#{image.extension.presence || 'jpg'}",
-          # Recorded now so ActiveStorage doesn't queue an AnalyzeJob that
-          # downloads the cover again to find them.
-          metadata: { analyzed: true, width: width, height: height }
-        )
+        game.cover.attach(new_blob)
 
-        if game.errors.any? || game.reload.cover.blob&.id == old_blob.id
+        if game.errors.any? || game.reload.cover.blob&.id != new_blob.id
           result.action = :error
           result.error = game.errors.full_messages.presence&.join(', ') || 'Cover could not be attached.'
           nil
