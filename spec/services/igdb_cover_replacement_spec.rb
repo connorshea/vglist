@@ -130,14 +130,23 @@ RSpec.describe IgdbCoverReplacement do
     expect(a_request(:get, /images\.igdb\.com/)).not_to have_been_made
   end
 
-  it 'analyzes covers whose size was never recorded' do
+  it 'measures covers whose size was never recorded, without saving anything in a dry run', :aggregate_failures do
     game = game_with_cover(100, 50, analyzed: false)
+    updated_at = game.updated_at
     stub_igdb(game => [300, 400])
 
     result = results(dry_run: true).sole
 
     expect(result.to_h).to include(action: :replace, old_width: 100, old_height: 50)
-    expect(game.reload.cover.metadata).to include('width' => 100, 'height' => 50)
+    expect(game.reload.cover.metadata).not_to include('width', 'height')
+    expect(game.updated_at).to eq(updated_at)
+  end
+
+  it 'saves the size of a cover that was never analyzed outside a dry run' do
+    game = game_with_cover(50, 100, analyzed: false)
+
+    expect(results).to be_empty
+    expect(game.reload.cover.metadata).to include('width' => 50, 'height' => 100)
   end
 
   it "doesn't replace the cover when the downloaded image isn't portrait after all" do

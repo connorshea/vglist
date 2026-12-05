@@ -6,7 +6,8 @@
 #
 # Only games with both an IGDB ID and a cover are checked. A cover's size
 # comes from its blob's metadata; a blob that was never analyzed is analyzed
-# first, which downloads it once and saves its width and height.
+# first, which downloads it once and (except in a dry run) saves its width
+# and height.
 #
 # Games are worked through in ID order, a batch at a time, with one IGDB query
 # per batch for the games in it that have a wide or square cover. For each of
@@ -180,10 +181,21 @@ class IgdbCoverReplacement
     result
   end
 
-  # A blob's width and height, analyzing it first if that's never been done.
+  # A blob's width and height. A blob that was never analyzed is analyzed
+  # first, which saves its size. A dry run measures it without saving, since
+  # saving a blob also touches its game.
   def dimensions(blob)
-    blob.analyze unless blob.metadata.key?('width') && blob.metadata.key?('height')
-    [blob.metadata['width'], blob.metadata['height']]
+    metadata = blob.metadata
+    unless metadata.key?('width') && metadata.key?('height')
+      if @dry_run
+        analyzer = ActiveStorage.analyzers.detect { |klass| klass.accept?(blob) }
+        metadata = analyzer ? analyzer.new(blob).metadata.stringify_keys : {}
+      else
+        blob.analyze
+        metadata = blob.metadata
+      end
+    end
+    [metadata['width'], metadata['height']]
   end
 
   # Each slug's IGDB cover (url, width and height), from one query.

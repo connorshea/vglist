@@ -9,8 +9,8 @@ namespace :import do
   # outcome.
   #
   # Set DRY_RUN=1 to see what would be replaced without replacing anything.
-  # (Covers whose size was never recorded are still analyzed, which saves
-  # their width and height but doesn't change the cover.) The report is CSV on
+  # (Covers whose size was never recorded are still downloaded to measure
+  # them, but nothing is saved.) The report is CSV on
   # stdout, so it can be redirected to a file; progress and the summary go to
   # stderr. Optional env vars:
   #
