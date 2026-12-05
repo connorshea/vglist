@@ -85,6 +85,18 @@ RSpec.describe 'import:igdb:replace_wide_covers', type: :task do
     expect(log.string).to include("DRY RUN, nothing was changed. Would have replaced 1 covers with IGDB's.")
   end
 
+  it 'stops before changing anything when MIN_RATIO is not a number more than 1', :aggregate_failures do
+    game = game_with_cover(100, 50)
+    stub_igdb(game => [300, 400])
+
+    %w[abc 0.9 1].each do |ratio|
+      Rake::Task['import:igdb:replace_wide_covers'].reenable
+      expect { run_task(env: { 'MIN_RATIO' => ratio }) }.to raise_error(SystemExit)
+    end
+    expect(game.reload.cover.filename.to_s).to eq('cover.jpg')
+    expect(a_request(:post, 'https://api.igdb.com/v4/games')).not_to have_been_made
+  end
+
   it 'limits the run to MIN_ID..MAX_ID and says where to resume' do
     games = Array.new(3) { game_with_cover(100, 50) }
     stub_igdb(games.index_with { [300, 400] })

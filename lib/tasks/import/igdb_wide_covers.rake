@@ -29,6 +29,10 @@ namespace :import do
   task 'igdb:replace_wide_covers': :environment do
     dry_run = ENV['DRY_RUN'].present?
 
+    # Float() rather than to_f, so a typo stops the run instead of becoming 0.0.
+    min_ratio = ENV['MIN_RATIO'].present? ? Float(ENV['MIN_RATIO'], exception: false) : IgdbCoverReplacement::MIN_RATIO
+    abort "MIN_RATIO must be a number more than 1, got #{ENV['MIN_RATIO'].inspect}." unless min_ratio.is_a?(Float) && min_ratio > 1
+
     games = Game.all
     games = games.where(id: ENV['MIN_ID'].to_i..) if ENV['MIN_ID'].present?
     games = games.where(id: ..ENV['MAX_ID'].to_i) if ENV['MAX_ID'].present?
@@ -36,7 +40,7 @@ namespace :import do
     replacement = IgdbCoverReplacement.new(
       games: games,
       dry_run: dry_run,
-      min_ratio: ENV.fetch('MIN_RATIO', IgdbCoverReplacement::MIN_RATIO).to_f,
+      min_ratio: min_ratio,
       batch_size: ENV.fetch('BATCH_SIZE', IgdbCoverReplacement::BATCH_SIZE).to_i
     )
 

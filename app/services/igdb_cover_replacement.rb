@@ -65,6 +65,10 @@ class IgdbCoverReplacement
   # @param min_ratio [Float] how many times taller than wide IGDB's cover must be
   # @param batch_size [Integer] games per batch, at most BATCH_SIZE
   def initialize(games: Game.all, client: IgdbClient.new, dry_run: false, min_ratio: MIN_RATIO, batch_size: BATCH_SIZE)
+    # A ratio of 1 or less would accept square or wide IGDB covers, so a typo
+    # (MIN_RATIO=abc is 0.0) would swap every wide cover for another wide one.
+    raise ArgumentError, "min_ratio must be more than 1, got #{min_ratio.inspect}" unless min_ratio.is_a?(Numeric) && min_ratio.finite? && min_ratio > 1
+
     @games = games.joins(:cover_attachment).where.not(igdb_id: [nil, ''])
     @client = client
     @dry_run = dry_run

@@ -115,6 +115,12 @@ RSpec.describe IgdbCoverReplacement do
     expect(results(min_ratio: 1.05).sole.action).to eq(:replaced)
   end
 
+  it 'refuses a min_ratio that would accept square or wide IGDB covers', :aggregate_failures do
+    [0.0, 1, 1.0, Float::NAN].each do |ratio|
+      expect { described_class.new(client: client, min_ratio: ratio) }.to raise_error(ArgumentError, /min_ratio must be more than 1/)
+    end
+  end
+
   it 'changes nothing in a dry run' do
     game = game_with_cover(100, 50)
     stub_igdb(game => [300, 400])
