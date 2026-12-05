@@ -56,7 +56,8 @@ class SteamImportService
     end
     # Get a list of Steam IDs that weren't found in the vglist database.
     missing_ids = steam_ids.to_set - matching_app_and_game_ids.map(&:first).to_set
-    # Index the games by their Steam App ID so the unmatched games can be looked
+    # Index the games by their Steam App ID so the unmatched games (and the
+    # playtime of each matched app) can be looked
     # up in constant time rather than by scanning the whole array for each one.
     # The first game wins for any duplicated app ID, matching `Array#find`.
     games_by_app_id = games.each_with_object({}) do |game, hash|
@@ -65,18 +66,27 @@ class SteamImportService
 
     create_time = Time.current
 
-    game_structs = games.each
-                        .lazy
-                        .reject { |game| missing_ids.include?(game['appid']) }
-                        .map do |game_info|
+    # A vglist game can have more than one Steam App ID (e.g. a re-release
+    # under a new app), and a user can own several of them. Sum the playtime
+    # per vglist game so each game gets one hours played value. Otherwise
+    # every app would overwrite the previous one's hours, and the game would
+    # be reported as updated on every import even though nothing changed.
+    minutes_by_game_id = Hash.new(0)
+    games_by_app_id.each_value do |game_info|
+      next if missing_ids.include?(game_info['appid'])
+
+      minutes_by_game_id[matching_app_and_game_ids_hash[game_info['appid']]] += game_info['playtime_forever'].to_i
+    end
+
+    game_structs = minutes_by_game_id.map do |game_id, minutes|
       GameStruct.new(
-        hours_played: (game_info['playtime_forever'].to_f / 60).round(1),
-        game_id: matching_app_and_game_ids_hash[game_info['appid']],
+        hours_played: (minutes.to_f / 60).round(1),
+        game_id: game_id,
         user_id: user.id,
         created_at: create_time,
         updated_at: create_time
       )
-    end.to_a
+    end
 
     created = []
     updated = []
@@ -90,7 +100,11 @@ class SteamImportService
           # Skip if there's no change in the hours played.
           next if game_struct.hours_played == game_purchase[:hours_played]
 
-          game_purchase.update(hours_played: game_struct.hours_played)
+          # Skip validations: an unrelated invalid field (e.g. a start date
+          # after the completion date, saved before that rule existed) would
+          # otherwise make the save fail silently, and the game would be
+          # reported as updated on every import without its hours changing.
+          game_purchase.update_attribute(:hours_played, game_struct.hours_played) # rubocop:disable Rails/SkipsModelValidations
           updated << game_purchase.reload
         end
       end

@@ -86,6 +86,81 @@ RSpec.describe SteamImportService, type: :service do
         expect(result.unmatched.map(&:steam_id)).to contain_exactly(30)
       end
     end
+
+    context 'when updating hours played' do
+      let(:response) do
+        {
+          'response': {
+            'game_count': 1,
+            'games': [
+              { 'appid': 10, 'name': "Counter-Strike", 'playtime_forever': 455, 'img_icon_url': "abc123" }
+            ]
+          }
+        }
+      end
+
+      it 'does not report a game as updated when its hours played have not changed' do
+        SteamImportService.new(user: user, update_hours: true).call
+
+        result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(result.updated).to be_empty
+      end
+
+      it 'updates the hours played when they have changed' do
+        create(:game_purchase, user: user, game: game_a, hours_played: 1.0)
+
+        result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(result.updated.map(&:game_id)).to contain_exactly(game_a.id)
+        expect(GamePurchase.find_by(user: user, game: game_a).hours_played).to eq(7.6)
+      end
+
+      it 'updates the hours played even if an unrelated field on the library entry is invalid' do
+        game_purchase = create(:game_purchase, user: user, game: game_a, hours_played: 1.0)
+        # Rows saved before a validation was added can fail it now.
+        game_purchase.update_columns(start_date: Date.new(2020, 2, 1), completion_date: Date.new(2020, 1, 1)) # rubocop:disable Rails/SkipsModelValidations
+
+        first_result = SteamImportService.new(user: user, update_hours: true).call
+        second_result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(game_purchase.reload.hours_played).to eq(7.6)
+        expect(first_result.updated.map(&:game_id)).to contain_exactly(game_a.id)
+        expect(second_result.updated).to be_empty
+      end
+    end
+
+    context 'when one vglist game has more than one Steam App ID in the library' do
+      let!(:other_steam_app_id) { create(:steam_app_id, app_id: 20, game: game_a) } # rubocop:disable RSpec/LetSetup
+      let(:response) do
+        {
+          'response': {
+            'game_count': 2,
+            'games': [
+              { 'appid': 10, 'name': "Counter-Strike", 'playtime_forever': 455, 'img_icon_url': "abc123" },
+              { 'appid': 20, 'name': "Counter-Strike (Beta)", 'playtime_forever': 30, 'img_icon_url': "def456" }
+            ]
+          }
+        }
+      end
+
+      it 'adds the game once, with the hours played summed across the Steam apps' do
+        result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(result.created.map(&:game_id)).to contain_exactly(game_a.id)
+        expect(result.updated).to be_empty
+        expect(GamePurchase.find_by(user: user, game: game_a).hours_played).to eq(8.1)
+      end
+
+      it 'does not report the game as updated on every import' do
+        SteamImportService.new(user: user, update_hours: true).call
+
+        result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(result.updated).to be_empty
+        expect(GamePurchase.find_by(user: user, game: game_a).hours_played).to eq(8.1)
+      end
+    end
   end
 
   describe "when the Steam API times out" do
