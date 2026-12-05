@@ -190,6 +190,7 @@ RSpec.describe IgdbCoverReplacement do
     by_game = results.index_by(&:game_id)
 
     expect(by_game[games.first.id].to_h).to include(action: :error, error: /Connection reset/)
+    expect(games.first.reload.cover.filename.to_s).to eq('cover.jpg')
     expect(by_game[games.second.id].action).to eq(:replaced)
   end
 

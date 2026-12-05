@@ -243,20 +243,26 @@ class IgdbCoverReplacement
     end
 
     old_blob = game.cover.blob
-    # The sizes are created below from the file we already have, so attaching
-    # shouldn't also queue a TransformJob for each one.
-    game.skip_cover_preprocessing = true
-    game.cover.attach(
+    # Upload before attaching. Attaching an IO uploads it only after the
+    # game's transaction commits, so a failed upload (an R2 hiccup, say) would
+    # leave the game pointing at a blob with no file while its old cover is
+    # queued for purging. Uploading first means a failure changes nothing.
+    new_blob = ActiveStorage::Blob.create_and_upload!(
       io: image.io,
       filename: "#{game.id}_from_igdb.#{image.extension.presence || 'jpg'}",
       # Recorded now so ActiveStorage doesn't queue an AnalyzeJob that
       # downloads the cover again to find them.
       metadata: { analyzed: true, width: width, height: height }
     )
+    # The sizes are created below from the file we already have, so attaching
+    # shouldn't also queue a TransformJob for each one.
+    game.skip_cover_preprocessing = true
+    game.cover.attach(new_blob)
 
-    if game.errors.any? || game.reload.cover.blob&.id == old_blob.id
+    if game.errors.any? || game.reload.cover.blob&.id != new_blob.id
       result.action = :error
       result.error = game.errors.full_messages.presence&.join(', ') || 'Cover could not be attached.'
+      new_blob.purge unless ActiveStorage::Attachment.exists?(blob_id: new_blob.id)
       return
     end
 
