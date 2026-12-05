@@ -57,8 +57,8 @@ class SteamImportService
     # Get a list of Steam IDs that weren't found in the vglist database.
     missing_ids = steam_ids.to_set - matching_app_and_game_ids.map(&:first).to_set
     # Index the games by their Steam App ID so the unmatched games (and the
-    # playtime of each matched app) can be looked
-    # up in constant time rather than by scanning the whole array for each one.
+    # playtime of each matched app) can be looked up in constant time rather
+    # than by scanning the whole array for each one.
     # The first game wins for any duplicated app ID, matching `Array#find`.
     games_by_app_id = games.each_with_object({}) do |game, hash|
       hash[game['appid']] = game unless hash.key?(game['appid'])
