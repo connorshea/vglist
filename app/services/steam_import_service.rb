@@ -100,7 +100,11 @@ class SteamImportService
           # Skip if there's no change in the hours played.
           next if game_struct.hours_played == game_purchase[:hours_played]
 
-          game_purchase.update(hours_played: game_struct.hours_played)
+          # Skip validations: an unrelated invalid field (e.g. a start date
+          # after the completion date, saved before that rule existed) would
+          # otherwise make the save fail silently, and the game would be
+          # reported as updated on every import without its hours changing.
+          game_purchase.update_attribute(:hours_played, game_struct.hours_played) # rubocop:disable Rails/SkipsModelValidations
           updated << game_purchase.reload
         end
       end

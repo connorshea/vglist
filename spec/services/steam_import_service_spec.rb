@@ -115,6 +115,19 @@ RSpec.describe SteamImportService, type: :service do
         expect(result.updated.map(&:game_id)).to contain_exactly(game_a.id)
         expect(GamePurchase.find_by(user: user, game: game_a).hours_played).to eq(7.6)
       end
+
+      it 'updates the hours played even if an unrelated field on the library entry is invalid' do
+        game_purchase = create(:game_purchase, user: user, game: game_a, hours_played: 1.0)
+        # Rows saved before a validation was added can fail it now.
+        game_purchase.update_columns(start_date: Date.new(2020, 2, 1), completion_date: Date.new(2020, 1, 1)) # rubocop:disable Rails/SkipsModelValidations
+
+        first_result = SteamImportService.new(user: user, update_hours: true).call
+        second_result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(game_purchase.reload.hours_played).to eq(7.6)
+        expect(first_result.updated.map(&:game_id)).to contain_exactly(game_a.id)
+        expect(second_result.updated).to be_empty
+      end
     end
 
     context 'when one vglist game has more than one Steam App ID in the library' do
