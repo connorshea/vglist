@@ -16,8 +16,9 @@ namespace :vglist do
     #
     #   COLUMNS        comma-separated subset to sync, e.g. igdb_id,gog_id
     #                  (default: all of them)
-    #   CLEAR_MISSING  also clear IDs that Wikidata has no value for (by
-    #                  default they're only reported, as `missing`)
+    #   CLEAR_MISSING  also clear IDs that Wikidata has no value for, and remove
+    #                  Steam app IDs it doesn't list (by default they're only
+    #                  reported, as `missing`)
     #   MIN_ID/MAX_ID  limit the run to a range of game IDs
     #   CHUNK_SIZE     games per Wikidata query (default 1000)
     #

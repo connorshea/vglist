@@ -13,7 +13,8 @@ require 'wikidata_sparql'
 #   * :add         -> vglist has no value; set Wikidata's.
 #   * :update      -> vglist has a different value; replace it with Wikidata's.
 #   * :remove      -> (Steam) an app ID that Wikidata doesn't list, while
-#                     Wikidata does list others; remove it.
+#                     Wikidata does list others; remove it. Only with
+#                     `clear_missing: true`, otherwise it's :missing.
 #   * :clear       -> Wikidata has no value at all; clear vglist's. Only with
 #                     `clear_missing: true`.
 #   * :missing     -> as :clear, but only reported (the default). Many IDs are
@@ -190,12 +191,16 @@ class WikidataExternalIdSync
     [Result.new(**base, action: :candidate, column: column, old_value: current, new_value: best.first)]
   end
 
+  # App IDs Wikidata doesn't list are only removed with `clear_missing`, the
+  # same as single-valued IDs: they may have been added by hand in vglist, and
+  # Wikidata not listing them yet isn't a reason to throw them away.
   def plan_steam(base, current, values)
     wanted = values ? values.values.flatten.uniq : []
     return current.flat_map { |app_id| missing(base, :steam_app_ids, app_id) } if wanted.empty?
 
+    extra_action = @clear_missing ? :remove : :missing
     (wanted - current).map { |app_id| Result.new(**base, action: :candidate, column: :steam_app_ids, new_value: app_id) } +
-      (current - wanted).map { |app_id| Result.new(**base, action: :remove, column: :steam_app_ids, old_value: app_id) }
+      (current - wanted).map { |app_id| Result.new(**base, action: extra_action, column: :steam_app_ids, old_value: app_id) }
   end
 
   def missing(base, column, current)

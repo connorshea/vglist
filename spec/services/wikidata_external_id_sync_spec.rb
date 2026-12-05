@@ -132,13 +132,16 @@ RSpec.describe WikidataExternalIdSync do
     expect(results.first.error).to include('Igdb')
   end
 
-  it 'adds and removes Steam app IDs to match Wikidata' do
+  it "adds Steam app IDs from Wikidata and reports or removes ones it doesn't list" do
     game = create(:game, wikidata_id: 100)
     create(:steam_app_id, game: game, app_id: 1)
     create(:steam_app_id, game: game, app_id: 2)
     stub_wikidata(100 => { 'P1733' => ['2', ['3', :preferred]] })
 
-    expect(summary(plan)).to contain_exactly([:add, :steam_app_ids, nil, 3], [:remove, :steam_app_ids, 1, nil])
+    expect(summary(plan)).to contain_exactly([:add, :steam_app_ids, nil, 3], [:missing, :steam_app_ids, 1, nil])
+    expect(summary(plan(clear_missing: true))).to contain_exactly(
+      [:add, :steam_app_ids, nil, 3], [:remove, :steam_app_ids, 1, nil]
+    )
   end
 
   it 'reports blocklisted and taken Steam app IDs' do
@@ -189,7 +192,7 @@ RSpec.describe WikidataExternalIdSync do
       create(:steam_app_id, game: game, app_id: 1)
       stub_wikidata(100 => { 'P1733' => ['2'] })
 
-      apply_all
+      apply_all(clear_missing: true)
 
       expect(game.steam_app_ids.pluck(:app_id)).to eq([2])
     end
