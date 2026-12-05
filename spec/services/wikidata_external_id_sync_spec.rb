@@ -176,6 +176,18 @@ RSpec.describe WikidataExternalIdSync do
     expect(summary(plan)).to contain_exactly([:conflict, :steam_app_ids, nil, 5], [:blocklisted, :steam_app_ids, nil, 6])
   end
 
+  it "doesn't remove a game's Steam app IDs when one Wikidata lists can't be added" do
+    other = create(:game, wikidata_id: 200)
+    create(:steam_app_id, game: other, app_id: 5)
+    game = create(:game, wikidata_id: 100)
+    create(:steam_app_id, game: game, app_id: 1)
+    stub_wikidata(100 => { 'P1733' => %w[5 6] }, 200 => { 'P1733' => ['5'] })
+
+    expect(summary(plan(clear_missing: true))).to contain_exactly(
+      [:conflict, :steam_app_ids, nil, 5], [:add, :steam_app_ids, nil, 6], [:missing, :steam_app_ids, 1, nil]
+    )
+  end
+
   it 'only syncs the given columns' do
     create(:game, wikidata_id: 100)
     fake = stub_wikidata(100 => { 'P5794' => ['portal-2'], 'P6278' => ['portal'] })

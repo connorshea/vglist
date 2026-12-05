@@ -189,7 +189,16 @@ class WikidataExternalIdSync
       single + (@columns.include?(:steam_app_ids) ? plan_steam(base, steam_ids.fetch(id, []), item_values[:steam_app_ids]) : [])
     end
 
-    resolve_candidates(plans)
+    hold_back_steam_removals(resolve_candidates(plans))
+  end
+
+  # Only remove a game's extra Steam app IDs once every app ID Wikidata lists
+  # is on it. If one can't be added (blocklisted, invalid, or another game's),
+  # removing the others could leave the game with none; report them instead.
+  def hold_back_steam_removals(plans)
+    unsettled = plans.select { |result| result.column == :steam_app_ids && !result.new_value.nil? && result.action != :add }
+                     .to_set(&:game_id)
+    plans.each { |result| result.action = :missing if result.action == :remove && unsettled.include?(result.game_id) }
   end
 
   # Results for one single-valued column. A value to set comes back as a
