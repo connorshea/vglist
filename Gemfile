@@ -18,7 +18,7 @@ gem 'puma', '~> 8.1'
 gem 'devise', '~> 5.0'
 
 # JWT for stateless API authentication with the Vue SPA frontend.
-gem 'jwt', '~> 3.3'
+gem 'jwt', '~> 3.4'
 
 # WebAuthn relying party, for passkey sign-in.
 gem 'webauthn', '~> 3.5'
@@ -36,7 +36,7 @@ gem 'pundit', '~> 2.5'
 gem 'pg_search', '~> 2.3'
 
 # Image transformation
-gem 'image_processing', '~> 2.2'
+gem 'image_processing', '~> 2.3'
 gem 'ruby-vips', '~> 2.3'
 
 # Validations for ActiveStorage.
@@ -141,7 +141,7 @@ end
 
 group :test do
   # Mock network requests and prevent outgoing requests from occuring in the test suite.
-  gem 'webmock', '~> 4.1'
+  gem 'webmock', '~> 4.3'
   # Retry failed tests to reduce flakiness.
   gem 'rspec-rebound', '~> 0.2.1'
 end
