@@ -127,7 +127,7 @@ RSpec.describe RemoteImageFetcher, type: :service do
         )
 
         expect { described_class.fetch('https://images.example.com/cover.png') }
-          .to raise_error(described_class::Error, /larger than/)
+          .to raise_error(described_class::TooLargeError, /larger than/)
       end
 
       it 'rejects a response whose body exceeds the cap while streaming' do
@@ -135,7 +135,7 @@ RSpec.describe RemoteImageFetcher, type: :service do
           .to_return(status: 200, body: 'a' * (described_class::MAX_SIZE + 1), headers: { 'Content-Type' => 'image/png' })
 
         expect { described_class.fetch('https://images.example.com/cover.png') }
-          .to raise_error(described_class::Error, /larger than/)
+          .to raise_error(described_class::TooLargeError, /larger than/)
       end
 
       it 'raises on an error response' do
