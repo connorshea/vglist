@@ -419,6 +419,7 @@ import GameReviewsCard from "@/components/game/GameReviewsCard.vue";
 import GameSeriesShelf from "@/components/game/GameSeriesShelf.vue";
 import { gameInitials as initialsFor } from "@/utils/library";
 import { coverPlaceholderStyle } from "@/utils/cover-placeholder";
+import { releaseYear as releaseYearOf } from "@/utils/dates";
 import "@/assets/stylesheets/game-page.scss";
 
 const route = useRoute("game");
@@ -466,12 +467,7 @@ const allStores = computed(() => storesData.value?.stores?.nodes ?? []);
 
 const gameInitials = computed(() => (game.value ? initialsFor(game.value.name) : ""));
 
-const releaseYear = computed(() => {
-  if (!game.value?.releaseDate) {
-    return null;
-  }
-  return new Date(game.value.releaseDate).getFullYear();
-});
+const releaseYear = computed(() => releaseYearOf(game.value?.releaseDate));
 
 // Titles longer than this drop a size so they don't take over the hero.
 const LONG_TITLE_LENGTH = 28;
