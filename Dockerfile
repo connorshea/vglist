@@ -108,11 +108,17 @@ FROM base
 # upgrade forever, and the date makes it re-run once a day instead.
 # Non-interactive, keeping existing config files, so a debconf question or
 # conffile prompt in an upgraded package can't stall or fail the build.
+#
+# Then strip every setuid/setgid bit (su, passwd, mount, chsh, ...). The app
+# runs as an unprivileged user and never needs them, and they're the usual
+# way up to root from a shell inside the container. Done in this RUN, after
+# the upgrade, because upgrading one of those packages puts its bit back.
 ARG OS_UPGRADE_DATE
 RUN apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade --no-install-recommends -y \
       -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold && \
-    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives && \
+    find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
 
 COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
 COPY --from=build /rails /rails
