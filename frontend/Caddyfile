@@ -46,7 +46,7 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 
-		# Content Security Policy (enforced, not report-only).
+		# Content Security Policy (enforced).
 		#
 		# - script-src 'self': Vite emits hashed ES module bundles with no
 		#   inline <script> tags. challenges.cloudflare.com serves the
@@ -57,34 +57,12 @@
 		#   HTML response, and that script embeds a per-request ray ID, so
 		#   it can't be allowed by hash. Cloudflare reads the nonce from this
 		#   header and adds it to the script it injects. The UUID is new on
-		#   every request and the same across both CSP headers below. HTML
-		#   has no ETag or Last-Modified (see Cache-Control below), so a
-		#   browser can't revalidate a cached page into a 304 that carries a
-		#   new nonce the cached script doesn't match. Our
-		#   own scripts load from 'self' and don't use the nonce.
+		#   every request. HTML has no ETag or Last-Modified (see
+		#   Cache-Control below), so a browser can't revalidate a cached page
+		#   into a 304 that carries a new nonce the cached script doesn't
+		#   match. Our own scripts load from 'self' and don't use the nonce.
 		#   https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/#if-you-have-a-content-security-policy-csp
-		# - style-src 'self' 'unsafe-inline' + style-src-attr 'unsafe-inline':
-		#   Vue's :style bindings render inline style="" attributes at runtime.
-		#   'unsafe-inline' on style-src-attr covers those. style-src also
-		#   has 'unsafe-inline' for now, which the report-only policy below
-		#   removes. We never render untrusted HTML, so this is low-risk.
-		# - img-src includes the Cloudflare R2 custom domain that serves game
-		#   covers and user avatars.
-		# - connect-src uses {$API_ORIGIN} (set per-environment on the service)
-		#   so the API origin can change per
-		#   environment without editing this file. *.sentry.io is whitelisted
-		#   preemptively for the browser Sentry SDK envelope endpoint.
-		# - frame-ancestors 'none' replaces the old X-Frame-Options: DENY
-		#   (only works as a real header, not via <meta>).
-		# - upgrade-insecure-requests auto-upgrades any stray http:// asset
-		#   URLs (e.g. from older cached data) to https://.
-		Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'nonce-{http.request.uuid}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://files.vglist.co; font-src 'self' data:; connect-src 'self' {$API_ORIGIN:https://api.vglist.co} https://*.sentry.io; upgrade-insecure-requests"
-
-		# Stricter candidate policy, report-only while we check it breaks
-		# nothing. Once it's quiet, it replaces the enforced policy above.
-		# Differences from the enforced policy:
-		#
-		# - style-src drops 'unsafe-inline' (which style-src-attr would
+		# - style-src has no 'unsafe-inline' (which style-src-attr would
 		#   otherwise fall back to as well, allowing injected <style>
 		#   elements). Vite emits CSS as <link>ed files; the only inline
 		#   <style> is index.html's dark-mode background, allowed by hash.
@@ -93,20 +71,30 @@
 		#     sed -n 's:.*<style>\(.*\)</style>.*:\1:p' frontend/dist/index.html \
 		#       | tr -d '\n' | openssl dgst -sha256 -binary | openssl base64
 		#   The Docker workflow fails if the hash doesn't match.
-		#   style-src-attr keeps 'unsafe-inline' for Vue :style bindings.
+		# - style-src-attr 'unsafe-inline': Vue's :style bindings render
+		#   inline style="" attributes at runtime. We never render untrusted
+		#   HTML, so this is low-risk.
 		# - base-uri 'none': the app never uses <base>.
+		# - img-src includes the Cloudflare R2 custom domain that serves game
+		#   covers and user avatars.
+		# - connect-src uses {$API_ORIGIN} (set per-environment on the
+		#   service) so the API origin can change per environment without
+		#   editing this file. It allows only the Sentry ingest origin from
+		#   the DSN (SENTRY_INGEST_ORIGIN, e.g.
+		#   https://o123.ingest.us.sentry.io), falling back to any sentry.io
+		#   subdomain when unset.
 		# - worker-src 'none': no web workers or service workers.
-		# - connect-src allows only the Sentry ingest origin from the DSN
-		#   (SENTRY_INGEST_ORIGIN, e.g. https://o123.ingest.us.sentry.io),
-		#   falling back to any sentry.io subdomain when unset.
 		# - manifest-src 'self' is explicit for site.webmanifest.
+		# - frame-ancestors 'none' replaces the old X-Frame-Options: DENY
+		#   (only works as a real header, not via <meta>).
+		# - upgrade-insecure-requests auto-upgrades any stray http:// asset
+		#   URLs (e.g. from older cached data) to https://.
 		# - report-uri sends violations to Sentry's security endpoint
 		#   (CSP_REPORT_URI, from Sentry's project settings under Security
-		#   Headers). /csp-report is a same-origin sink, handled below, so
-		#   the directive stays valid when CSP_REPORT_URI is empty.
-		# - No upgrade-insecure-requests: browsers ignore it (with a console
-		#   warning) in a report-only policy. Add it back when promoting.
-		Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'nonce-{http.request.uuid}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'sha256-WFDtyQ8I111UJiy9VSzAQXXjXb4NUiZ9nrPyP63GEvU='; style-src-attr 'unsafe-inline'; img-src 'self' data: https://files.vglist.co; font-src 'self' data:; connect-src 'self' {$API_ORIGIN:https://api.vglist.co} {$SENTRY_INGEST_ORIGIN:https://*.sentry.io}; worker-src 'none'; manifest-src 'self'; report-uri /csp-report {$CSP_REPORT_URI}"
+		#   Headers). /csp-report is a same-origin sink, handled above, so
+		#   the directive stays valid when CSP_REPORT_URI is empty. Reports
+		#   count against Sentry's error quota.
+		Content-Security-Policy "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'nonce-{http.request.uuid}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'sha256-WFDtyQ8I111UJiy9VSzAQXXjXb4NUiZ9nrPyP63GEvU='; style-src-attr 'unsafe-inline'; img-src 'self' data: https://files.vglist.co; font-src 'self' data:; connect-src 'self' {$API_ORIGIN:https://api.vglist.co} {$SENTRY_INGEST_ORIGIN:https://*.sentry.io}; worker-src 'none'; manifest-src 'self'; upgrade-insecure-requests; report-uri /csp-report {$CSP_REPORT_URI}"
 	}
 
 	encode {

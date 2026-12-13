@@ -333,16 +333,16 @@ jobs:
           expect /site.webmanifest "public, max-age=86400"
           expect /favicon-32.png "public, max-age=86400"
 
-      # The report-only CSP allows index.html's inline <style> by hash, and
+      # The CSP allows index.html's inline <style> by hash, and
       # Vite minifies that block at build time, so editing it silently
       # breaks the hash. See frontend/Caddyfile.
       - name: Check CSP hash matches index.html's inline style
         run: |
           set -euo pipefail
           csp="$(curl -sS -o /dev/null -D - http://127.0.0.1:8080/ \
-            | tr -d '\r' | grep -i '^content-security-policy-report-only:' | cut -d' ' -f2-)"
+            | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2-)"
           if [ -z "$csp" ]; then
-            echo "::error::No Content-Security-Policy-Report-Only header on /"
+            echo "::error::No Content-Security-Policy header on /"
             exit 1
           fi
           hash="$(curl -fsS http://127.0.0.1:8080/ \
@@ -351,7 +351,7 @@ jobs:
           case "$csp" in
             *"'sha256-$hash'"*) echo "Inline style hash sha256-$hash is allowed" ;;
             *)
-              echo "::error::index.html's inline <style> hashes to sha256-$hash, which the report-only CSP doesn't allow. Update style-src in frontend/Caddyfile."
+              echo "::error::index.html's inline <style> hashes to sha256-$hash, which the CSP doesn't allow. Update style-src in frontend/Caddyfile."
               exit 1
               ;;
           esac
@@ -361,14 +361,20 @@ jobs:
             curl -sS -o /dev/null -D - http://127.0.0.1:8080/ | tr -d '\r' \
               | grep -i "^$1:" | grep -o "'nonce-[^']*'" || true
           }
-          enforced="$(nonce_of content-security-policy)"
-          report_only="$(nonce_of content-security-policy-report-only)"
-          if [ -z "$enforced" ] || [ -z "$report_only" ]; then
-            echo "::error::Both CSP headers need a script-src nonce for Cloudflare's JavaScript Detections. See frontend/Caddyfile."
+          first="$(nonce_of content-security-policy)"
+          second="$(nonce_of content-security-policy)"
+          if [ -z "$first" ] || [ -z "$second" ]; then
+            echo "::error::The CSP needs a script-src nonce for Cloudflare's JavaScript Detections. See frontend/Caddyfile."
             exit 1
           fi
-          if [ "$enforced" = "$report_only" ]; then
+          if [ "$first" = "$second" ]; then
             echo "::error::The CSP nonce was reused across requests"
+            exit 1
+          fi
+          # The stricter policy replaced the report-only one; don't send both.
+          if printf '%s' "$(curl -sS -o /dev/null -D - http://127.0.0.1:8080/)" \
+            | grep -qi '^content-security-policy-report-only:'; then
+            echo "::error::Unexpected Content-Security-Policy-Report-Only header on /"
             exit 1
           fi
           # A 304 would pair a new nonce with the cached page's old one.
