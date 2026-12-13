@@ -39,6 +39,8 @@ module Types
     field :cover_url, String, null: true, description: "URL for the game's cover image. `null` means the game has no associated cover." do
       argument :size, Enums::GameCoverSizeType, required: false, default_value: :small, description: "The size of the game cover image being requested."
     end
+    field :cover_width, Integer, null: true, description: "Width in pixels of the game's original cover image, or `null` if the game has no cover or its size isn't known yet. Every `coverUrl` size keeps the original's shape, so this and `coverHeight` give the cover's aspect ratio before the image has loaded."
+    field :cover_height, Integer, null: true, description: "Height in pixels of the game's original cover image, or `null` if the game has no cover or its size isn't known yet. See `coverWidth`."
 
     field :is_favorited, Boolean, null: true, resolver_method: :favorited?, description: "Whether the game is in the current user's favorites, or `null` if there is no logged-in user."
     field :is_in_library, Boolean, null: true, resolver_method: :in_library?, description: "Whether the game is in the current user's library, or `null` if there is no logged-in user."
@@ -139,6 +141,17 @@ module Types
       cover.url
     end
 
+    # The original's size comes from its blob's metadata, which Active Storage
+    # fills in when it analyzes the upload in the background. Until then (or
+    # if the image couldn't be read) the size is unknown.
+    def cover_width
+      cover_dimension('width')
+    end
+
+    def cover_height
+      cover_dimension('height')
+    end
+
     def favorited?
       return nil if @context[:current_user].nil?
 
@@ -177,6 +190,15 @@ module Types
     def favorited_game_ids
       @context[:current_user_favorited_game_ids] ||=
         @context[:current_user].favorite_games.pluck(:game_id).to_set
+    end
+
+    # @param key [String] 'width' or 'height'.
+    # @return [Integer, nil]
+    def cover_dimension(key)
+      return unless @object.cover.attached?
+
+      value = @object.cover.blob.metadata[key]
+      value.is_a?(Integer) && value.positive? ? value : nil
     end
   end
 end

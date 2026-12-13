@@ -1230,6 +1230,8 @@ export type GetGameQueryVariables = Exact<{
 
 export interface GetGameQuery {
   game: {
+    coverWidth: number | null;
+    coverHeight: number | null;
     ratingCount: number;
     isFavorited: boolean | null;
     isInLibrary: boolean | null;
