@@ -74,7 +74,17 @@ jobs:
       DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/vglist_docker
       # Required in production (CORS origin); any value works for a smoke test.
       FRONTEND_URL: http://localhost:8080
+    # The Dockerfiles run the OS package upgrade after an OS_UPGRADE_DATE ARG,
+    # so the cached upgrade layer is rebuilt once a day. Picked once here and
+    # reused by the push job, so it rebuilds the image this job tested even
+    # across midnight UTC.
+    outputs:
+      os-upgrade-date: ${{ steps.os-upgrade-date.outputs.date }}
     steps:
+      - name: Pick the OS upgrade date
+        id: os-upgrade-date
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -88,7 +98,9 @@ jobs:
         with:
           context: .
           tags: vglist-api
-          build-args: GIT_COMMIT_SHA=${{ github.sha }}
+          build-args: |
+            GIT_COMMIT_SHA=${{ github.sha }}
+            OS_UPGRADE_DATE=${{ steps.os-upgrade-date.outputs.date }}
           load: true
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
@@ -170,7 +182,17 @@ jobs:
         VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
         VITE_TURNSTILE_SITE_KEY=${{ secrets.VITE_TURNSTILE_SITE_KEY }}
         VITE_SENTRY_RELEASE=${{ github.sha }}
+    # The Dockerfiles run the OS package upgrade after an OS_UPGRADE_DATE ARG,
+    # so the cached upgrade layer is rebuilt once a day. Picked once here and
+    # reused by the push job, so it rebuilds the image this job tested even
+    # across midnight UTC.
+    outputs:
+      os-upgrade-date: ${{ steps.os-upgrade-date.outputs.date }}
     steps:
+      - name: Pick the OS upgrade date
+        id: os-upgrade-date
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -184,7 +206,9 @@ jobs:
           context: .
           file: frontend/Dockerfile
           tags: vglist-frontend
-          build-args: ${{ env.BUILD_ARGS }}
+          build-args: |
+            ${{ env.BUILD_ARGS }}
+            OS_UPGRADE_DATE=${{ steps.os-upgrade-date.outputs.date }}
           # Lets vite.config.ts upload source maps to Sentry, on main only. A
           # BuildKit secret, so it stays out of the image and the cache key.
           secrets: ${{ env.PUSH == 'true' && secrets.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
@@ -351,7 +375,9 @@ jobs:
           tags: |
             ${{ env.API_IMAGE }}:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-args: GIT_COMMIT_SHA=${{ github.sha }}
+          build-args: |
+            GIT_COMMIT_SHA=${{ github.sha }}
+            OS_UPGRADE_DATE=${{ needs.api.outputs.os-upgrade-date }}
           push: true
           # A plain image manifest, not an index with an attestation entry, so
           # the digest is exactly what App Platform pulls. The provenance
@@ -423,7 +449,9 @@ jobs:
           tags: |
             ${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-args: ${{ env.BUILD_ARGS }}
+          build-args: |
+            ${{ env.BUILD_ARGS }}
+            OS_UPGRADE_DATE=${{ needs.frontend.outputs.os-upgrade-date }}
           secrets: ${{ secrets.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
           push: true
           provenance: false

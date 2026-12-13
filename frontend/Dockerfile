@@ -61,6 +61,13 @@ RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
 # ---------------------------------------------------------------------------
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
+# Alpine security fixes that landed after the pinned Caddy image was built.
+# CI passes the UTC date as OS_UPGRADE_DATE so the build cache re-runs this
+# once a day instead of reusing the first upgrade forever. See the API
+# Dockerfile.
+ARG OS_UPGRADE_DATE
+RUN apk upgrade --no-cache
+
 COPY frontend/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/frontend/dist /app/dist
 COPY --from=build /app/sentry-upload-errors /app/sentry-upload-errors
