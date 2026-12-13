@@ -291,3 +291,40 @@ describe("GameShowPage stores", () => {
     wrapper.unmount();
   });
 });
+
+describe("GameShowPage release year", () => {
+  beforeEach(() => {
+    mockRoute.params.id = "1";
+    authState.isAuthenticated = false;
+    mockRequest.mockReset();
+    mockRequest.mockImplementation((query) => {
+      if (query === GET_GAME) {
+        const fixture = gameFixture("1", "Matelotes");
+        return Promise.resolve({ game: { ...fixture.game, releaseDate: "2027-01-01" } });
+      }
+      return Promise.resolve({ stores: { nodes: [] }, game: null });
+    });
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn<(query: string) => Partial<MediaQueryList>>(() => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+      }))
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The suite runs in America/Los_Angeles, where midnight UTC on Jan 1 is
+  // still Dec 31 of the year before.
+  it("shows the year of a New Year's Day release west of UTC", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find(".hero-meta").text()).toContain("2027");
+    expect(wrapper.find(".hero-meta").text()).not.toContain("2026");
+  });
+});

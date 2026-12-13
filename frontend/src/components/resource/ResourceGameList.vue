@@ -38,7 +38,7 @@
             </span>
           </span>
           <b class="res-card-name">{{ game.name }}</b>
-          <span v-if="game.releaseDate" class="res-card-meta">{{ game.releaseDate.slice(0, 4) }}</span>
+          <span v-if="releaseYear(game.releaseDate)" class="res-card-meta">{{ releaseYear(game.releaseDate) }}</span>
         </router-link>
       </li>
     </ul>
@@ -70,6 +70,7 @@ import { coverPlaceholderStyle } from "@/utils/cover-placeholder";
 import { RESOURCE_GAME_SORTS } from "@/composables/useResourceGames";
 import PaginationNav from "@/components/PaginationNav.vue";
 import type { ResourceGameFieldsFragment, ResourceGameSort } from "@/types/graphql";
+import { releaseYear } from "@/utils/dates";
 
 defineProps<{
   label: string;

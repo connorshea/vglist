@@ -21,7 +21,7 @@
 import { computed } from "vue";
 import type { GetGameQuery } from "@/types/graphql";
 import GameTile from "@/components/games-index/GameTile.vue";
-import { releaseYear } from "@/components/games-index/format";
+import { releaseYear } from "@/utils/dates";
 
 type Game = NonNullable<GetGameQuery["game"]>;
 

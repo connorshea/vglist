@@ -268,6 +268,7 @@ import { REVIEW_DRAFT_KEY_PREFIX } from "@/stores/auth";
 import { extractGqlError } from "@/utils/graphql-errors";
 import { safeLocalStorage } from "@/utils/safe-storage";
 import { ChevronDown, ChevronRight, Info, Trash2 } from "@lucide/vue";
+import { formatDateOnly } from "@/utils/dates";
 
 const props = withDefaults(
   defineProps<{
@@ -549,12 +550,7 @@ function toggleSection(key: SectionKey) {
 }
 
 function formatDate(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric"
-  });
+  return formatDateOnly(iso, { month: "short", day: "numeric", year: "numeric" });
 }
 
 const progressSummary = computed(() => {

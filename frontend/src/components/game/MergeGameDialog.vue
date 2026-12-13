@@ -143,6 +143,7 @@ import type { MergeGamesMutation, SearchGamesToMergeQuery } from "@/types/graphq
 import { extractGqlError } from "@/utils/graphql-errors";
 import { gameInitials } from "@/utils/library";
 import { coverPlaceholderStyle } from "@/utils/cover-placeholder";
+import { releaseYear } from "@/utils/dates";
 
 type Candidate = NonNullable<SearchGamesToMergeQuery["gameSearch"]>["nodes"][number];
 
@@ -196,8 +197,9 @@ watch(results, () => {
 
 function describe(candidate: Candidate): string {
   const parts: string[] = [];
-  if (candidate.releaseDate) {
-    parts.push(candidate.releaseDate.slice(0, 4));
+  const year = releaseYear(candidate.releaseDate);
+  if (year) {
+    parts.push(year);
   }
   parts.push(`${candidate.ownerCount} ${candidate.ownerCount === 1 ? "owner" : "owners"}`);
   parts.push(`ID ${candidate.id}`);
