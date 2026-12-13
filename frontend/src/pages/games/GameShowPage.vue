@@ -84,8 +84,15 @@
       <section class="game-hero" :style="heroStyle">
         <div class="game-hero-inner">
           <div class="game-hero-cover">
-            <!-- Covers keep their own shape (square, 16:9, …) in a fixed-width column. -->
-            <img v-if="game.coverUrl" :src="game.coverUrl" :alt="`Cover for ${game.name}`" fetchpriority="high" />
+            <!-- Covers keep their own shape (square, 16:9, …) in a fixed-width column.
+                 The box is sized before the image arrives so nothing below it moves. -->
+            <img
+              v-if="game.coverUrl"
+              :src="game.coverUrl"
+              :alt="`Cover for ${game.name}`"
+              :style="{ aspectRatio: coverAspectRatio }"
+              fetchpriority="high"
+            />
             <div v-else class="game-cover-placeholder" :style="coverPlaceholderStyle(game.name)" aria-hidden="true">
               <span>{{ gameInitials }}</span>
             </div>
@@ -455,6 +462,16 @@ watch([data, error, loading], () => {
 const coverUrl = computed(() => game.value?.coverUrl ?? null);
 const { gradient: heroGradient } = useImageColors(coverUrl, { resetKey: () => game.value?.id });
 const heroStyle = computed(() => (heroGradient.value ? { background: heroGradient.value } : undefined));
+
+// Reserve the cover's box while it downloads. `auto` means the image's own
+// shape wins once it has loaded; until then the shape comes from the size the
+// API reports, or the usual 3:4 portrait (the skeleton's shape) when that's
+// unknown, so only covers of an unknown, unusual shape still resize.
+const coverAspectRatio = computed(() => {
+  const width = game.value?.coverWidth;
+  const height = game.value?.coverHeight;
+  return width && height ? `auto ${width} / ${height}` : "auto 3 / 4";
+});
 
 // All stores, for the library form. Only signed-in users can open it, so
 // signed-out visitors (and crawlers) skip the request.
@@ -889,6 +906,8 @@ function onGameMerged(kept: { id: string; name: string }) {
   display: block;
   width: 100%;
   height: auto;
+  /* Fills the reserved box until the image has loaded. */
+  background-color: rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
