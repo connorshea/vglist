@@ -1,4 +1,5 @@
 import type { GamePurchaseCompletionStatus, GamePurchaseSort } from "@/types/graphql";
+import { formatDateOnly, releaseYear } from "@/utils/dates";
 
 // What the library can be filtered to: a completion status, or "NONE" for the
 // games with no completion status (which is most games imported from Steam).
@@ -82,16 +83,15 @@ export function formatHours(hours: number | null | undefined): string | null {
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
 }
 
-// "Sep 4" for a date this year, "Sep 4, 2024" otherwise. Dates are ISO 8601
-// dates with no time, so they're parsed as UTC to keep the day from shifting.
+// "Sep 4" for a date this year, "Sep 4, 2024" otherwise. "This year" is the
+// viewer's local year: on New Year's Eve in the Americas it's already next
+// year in UTC.
 export function formatStartDate(date: string, now: Date = new Date()): string {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  const sameYear = parsed.getUTCFullYear() === now.getUTCFullYear();
-  return parsed.toLocaleDateString("en-US", {
+  const sameYear = releaseYear(date) === String(now.getFullYear());
+  return formatDateOnly(date, {
     month: "short",
     day: "numeric",
-    year: sameYear ? undefined : "numeric",
-    timeZone: "UTC"
+    year: sameYear ? undefined : "numeric"
   });
 }
 

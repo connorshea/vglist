@@ -40,6 +40,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import LinkedNames from "@/components/game/LinkedNames.vue";
+import { formatDateOnly } from "@/utils/dates";
 
 interface NamedNode {
   id: string;
@@ -71,15 +72,8 @@ const hasDetails = computed(() => {
   );
 });
 
-// Release dates are ISO dates with no time, so parse them as UTC to keep the
-// day from shifting in timezones west of UTC.
 function formatReleaseDate(date: string): string {
-  return new Date(`${date.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC"
-  });
+  return formatDateOnly(date, { year: "numeric", month: "long", day: "numeric" });
 }
 </script>
 

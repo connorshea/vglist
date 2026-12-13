@@ -1,14 +1,8 @@
 import type { GamePurchaseCompletionStatus, GameSort } from "@/types/graphql";
 import { formatStartDate } from "@/utils/library";
+import { releaseYear } from "@/utils/dates";
 
-/** The four-digit year of an ISO 8601 date, or null if there isn't one. */
-export function releaseYear(releaseDate: string | null | undefined): string | null {
-  if (!releaseDate) {
-    return null;
-  }
-  const year = releaseDate.slice(0, 4);
-  return /^\d{4}$/.test(year) ? year : null;
-}
+export { releaseYear };
 
 const numberFormat = new Intl.NumberFormat("en-US");
 

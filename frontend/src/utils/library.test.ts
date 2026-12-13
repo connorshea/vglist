@@ -55,6 +55,14 @@ describe("formatStartDate", () => {
   it("includes the year for older dates", () => {
     expect(formatStartDate("2024-01-31", now)).toBe("Jan 31, 2024");
   });
+
+  // The suite runs in America/Los_Angeles: 03:00 UTC on Jan 1, 2027 is still
+  // the evening of Dec 31, 2026 there.
+  it("compares against the viewer's local year", () => {
+    const newYearsEve = new Date("2027-01-01T03:00:00Z");
+    expect(formatStartDate("2026-12-20", newYearsEve)).toBe("Dec 20");
+    expect(formatStartDate("2027-01-01", newYearsEve)).toBe("Jan 1, 2027");
+  });
 });
 
 describe("query string parsing", () => {
