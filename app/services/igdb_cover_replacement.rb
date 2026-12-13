@@ -117,6 +117,9 @@ class IgdbCoverReplacement
 
     wait_for_download_turn
     image = IgdbCoverFetcher.fetch(result.igdb_cover_url)
+    # Report the URL that was actually downloaded, which is the 1080p one
+    # when the original was too big.
+    result.igdb_cover_url = image.uri.to_s
     begin
       attach_cover(image, result)
     ensure

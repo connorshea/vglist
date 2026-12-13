@@ -160,6 +160,21 @@ RSpec.describe IgdbCoverReplacement do
     expect(game.reload.cover.filename.to_s).to eq('cover.jpg')
   end
 
+  it 'falls back to the 1080p cover when the original is too big, and reports its URL', :aggregate_failures do
+    game = game_with_cover(100, 50)
+    stub_igdb(game => [300, 400])
+    stub_request(:get, %r{t_original/#{game.igdb_id}})
+      .to_return(status: 200, body: 'a' * Game::MAX_COVER_SIZE, headers: { 'Content-Type' => 'image/jpeg' })
+    stub_request(:get, %r{t_1080p/#{game.igdb_id}})
+      .to_return(status: 200, body: jpeg(30, 40), headers: { 'Content-Type' => 'image/jpeg' })
+
+    result = results.sole
+
+    expect(result.to_h).to include(action: :replaced, error: nil,
+                                   igdb_cover_url: "https://images.igdb.com/igdb/image/upload/t_1080p/#{game.igdb_id}.jpg")
+    expect(game.reload.cover.metadata).to include('width' => 30, 'height' => 40)
+  end
+
   it 'reports a failed download and keeps going', :aggregate_failures do
     games = [game_with_cover(100, 50), game_with_cover(100, 50)]
     stub_igdb(games.index_with { [300, 400] })
