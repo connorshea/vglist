@@ -4,14 +4,21 @@ require 'rails_helper'
 
 RSpec.describe WikidataAssociationCheck do
   # Fake Wikidata: `values` maps an item ID to { 'P400' => [value IDs], ... }.
-  # Answers for whichever items are in the query's VALUES clause.
+  # A value given as [id, :deprecated] comes back as a deprecated statement;
+  # the rest are normal rank. Answers for whichever items are in the query's
+  # VALUES clause.
   def stub_wikidata(values)
     allow(WikidataSparql).to receive(:query) do |sparql|
       items = sparql[/VALUES \?item \{([^}]*)\}/, 1].scan(/wd:Q(\d+)/).flatten.map(&:to_i)
       items.flat_map do |item|
         values.fetch(item, {}).flat_map do |property, ids|
-          ids.map do |id|
-            { item: "http://www.wikidata.org/entity/Q#{item}", property: property, value: "http://www.wikidata.org/entity/Q#{id}" }
+          ids.map do |id, rank|
+            {
+              item: "http://www.wikidata.org/entity/Q#{item}",
+              property: property,
+              value: "http://www.wikidata.org/entity/Q#{id}",
+              rank: rank == :deprecated ? 'http://wikiba.se/ontology#DeprecatedRank' : 'http://wikiba.se/ontology#NormalRank'
+            }
           end
         end
       end
@@ -42,7 +49,8 @@ RSpec.describe WikidataAssociationCheck do
           record_id: wrong.id,
           record_name: 'Wrong Platform',
           record_wikidata_id: 500,
-          wikidata_values: 2
+          wikidata_values: 2,
+          deprecated: false
         }
       ]
     )
@@ -92,12 +100,38 @@ RSpec.describe WikidataAssociationCheck do
     expect { described_class.new(associations: [:stores]) }.to raise_error(ArgumentError, /stores/)
   end
 
-  it 'leaves out deprecated statements in the query' do
-    create(:game, wikidata_id: 100)
-    stub_wikidata({})
-    results
+  it 'reports associations Wikidata only has as deprecated statements' do
+    game = create(:game, wikidata_id: 100)
+    deprecated = create(:platform, wikidata_id: 500)
+    create(:game_platform, game: game, platform: deprecated)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 501))
+    stub_wikidata(100 => { 'P400' => [[500, :deprecated], 501] })
 
-    expect(WikidataSparql).to have_received(:query).with(/FILTER\(\?rank != wikibase:DeprecatedRank\)/)
+    expect(results.map { |result| [result.record_wikidata_id, result.wikidata_values, result.deprecated] }).to eq([[500, 1, true]])
+  end
+
+  it 'reports deprecated associations even when the item has no other values' do
+    game = create(:game, wikidata_id: 100)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+    stub_wikidata(100 => { 'P400' => [[500, :deprecated]] })
+
+    expect(results.map { |result| [result.record_wikidata_id, result.wikidata_values, result.deprecated] }).to eq([[500, 0, true]])
+  end
+
+  it 'does not report a value that also has a non-deprecated statement' do
+    game = create(:game, wikidata_id: 100)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+    stub_wikidata(100 => { 'P400' => [[500, :deprecated], 500] })
+
+    expect(results).to be_empty
+  end
+
+  it 'does not mark associations missing from Wikidata as deprecated' do
+    game = create(:game, wikidata_id: 100)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+    stub_wikidata(100 => { 'P400' => [[501, :deprecated], 502] })
+
+    expect(results.map(&:deprecated)).to eq([false])
   end
 
   it 'queries Wikidata in chunks' do

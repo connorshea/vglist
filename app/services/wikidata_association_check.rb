@@ -19,6 +19,12 @@ require 'wikidata_sparql'
 # items simply haven't had the property filled in yet, and deleted or merged
 # items look the same.
 #
+# Associations whose only Wikidata statements are deprecated are always
+# reported, with `deprecated` set. Deprecated means an editor marked the
+# statement as wrong (for example, a platform that belongs to a remaster), so
+# these are the safest to remove. Imports from before the QLever migration
+# read every claim regardless of rank, so they can still have them.
+#
 # Every non-deprecated statement counts, not just best-rank ones, so a value
 # that was outranked by a preferred statement isn't reported.
 class WikidataAssociationCheck
@@ -38,7 +44,9 @@ class WikidataAssociationCheck
   }.freeze
 
   # An association the game's Wikidata item doesn't have. `wikidata_values`
-  # is how many values the item has for the property.
+  # is how many non-deprecated values the item has for the property, and
+  # `deprecated` is true when Wikidata has the value only as a deprecated
+  # statement.
   Result = Struct.new(
     :association,
     :game_id,
@@ -48,6 +56,7 @@ class WikidataAssociationCheck
     :record_name,
     :record_wikidata_id,
     :wikidata_values,
+    :deprecated,
     keyword_init: true
   )
 
@@ -84,11 +93,15 @@ class WikidataAssociationCheck
         records_by_game = vglist_records(association, game_ids)
 
         games.each do |game_id, game_wikidata_id, game_name|
-          values = wikidata_values.dig(game_wikidata_id, association) || Set.new
-          next if values.empty? && !@include_empty
+          property_values = wikidata_values.dig(game_wikidata_id, association)
+          values = property_values&.dig(:values) || Set.new
+          deprecated_values = property_values&.dig(:deprecated) || Set.new
 
           records_by_game.fetch(game_id, []).each do |record_id, record_name, record_wikidata_id|
             next if values.include?(record_wikidata_id)
+
+            deprecated = deprecated_values.include?(record_wikidata_id)
+            next if values.empty? && !@include_empty && !deprecated
 
             yield Result.new(
               association: association,
@@ -98,7 +111,8 @@ class WikidataAssociationCheck
               record_id: record_id,
               record_name: record_name,
               record_wikidata_id: record_wikidata_id,
-              wikidata_values: values.size
+              wikidata_values: values.size,
+              deprecated: deprecated
             )
           end
         end
@@ -135,14 +149,19 @@ class WikidataAssociationCheck
     rows.group_by(&:first).transform_values { |game_rows| game_rows.map { |row| row.drop(1) } }
   end
 
-  # Every non-deprecated value of the checked properties for the given items.
+  # Every value of the checked properties for the given items, split into
+  # non-deprecated values and values Wikidata only has as deprecated
+  # statements. A value with both a deprecated and a non-deprecated statement
+  # counts as non-deprecated.
   #
   # @param [Array<Integer>] wikidata_ids
-  # @return [Hash{Integer => Hash{Symbol => Set<Integer>}}] item => association
-  #   => value Wikidata IDs
+  # @return [Hash{Integer => Hash{Symbol => Hash{Symbol => Set<Integer>}}}]
+  #   item => association => { values:, deprecated: } => value Wikidata IDs
   def fetch_values(wikidata_ids)
     association_by_property = @associations.index_by { |association| ASSOCIATIONS.fetch(association)[:property] }
-    values = Hash.new { |hash, item| hash[item] = Hash.new { |props, association| props[association] = Set.new } }
+    values = Hash.new do |hash, item|
+      hash[item] = Hash.new { |props, association| props[association] = { values: Set.new, deprecated: Set.new } }
+    end
 
     WikidataSparql.query(values_query(wikidata_ids, association_by_property.keys)).each do |row|
       item = qid_to_int(row[:item])
@@ -150,26 +169,28 @@ class WikidataAssociationCheck
       association = association_by_property[row[:property].to_s]
       next unless item && value && association
 
-      values[item][association] << value
+      kind = row[:rank].to_s.end_with?('DeprecatedRank') ? :deprecated : :values
+      values[item][association][kind] << value
     end
 
-    values
+    values.each_value do |associations|
+      associations.each_value { |sets| sets[:deprecated].subtract(sets[:values]) }
+    end
   end
 
-  # One row per item, property and value. Uses statement nodes (p:/ps:)
+  # One row per item, property, value and rank. Uses statement nodes (p:/ps:)
   # rather than wdt: so normal-rank values that a preferred statement outranks
-  # are still included; only deprecated statements are left out.
+  # are still included, and deprecated statements come back with their rank.
   def values_query(wikidata_ids, properties)
     branches = properties.map do |property|
       %({ ?item p:#{property} ?statement. ?statement ps:#{property} ?value. BIND("#{property}" AS ?property) })
     end
 
     <<~SPARQL
-      SELECT ?item ?property ?value WHERE {
+      SELECT DISTINCT ?item ?property ?value ?rank WHERE {
         VALUES ?item { #{wikidata_ids.map { |id| "wd:Q#{id}" }.join(' ')} }
         #{branches.join("\n  UNION ")}
         ?statement wikibase:rank ?rank.
-        FILTER(?rank != wikibase:DeprecatedRank)
       }
     SPARQL
   end
