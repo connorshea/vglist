@@ -106,9 +106,12 @@ FROM base
 # re-run the upgrade on every build. CI passes the UTC date as
 # OS_UPGRADE_DATE: the build cache would otherwise keep reusing the first
 # upgrade forever, and the date makes it re-run once a day instead.
+# Non-interactive, keeping existing config files, so a debconf question or
+# conffile prompt in an upgraded package can't stall or fail the build.
 ARG OS_UPGRADE_DATE
 RUN apt-get update -qq && \
-    apt-get upgrade --no-install-recommends -y && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade --no-install-recommends -y \
+      -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold && \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives
 
 COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
