@@ -23,6 +23,9 @@ module GamePreloads
     steam_app_ids: :steam_app_ids
   }.freeze
 
+  # Fields that read the cover attachment, so selecting any of them preloads it.
+  COVER_FIELDS = %i[cover_url cover_width cover_height].freeze
+
   # Preload only the associations the query selected.
   #
   # @param relation [ActiveRecord::Relation] A relation of games.
@@ -58,7 +61,7 @@ module GamePreloads
     includes = FIELD_PRELOADS.filter_map { |field, association| association if selected.call(field) }
     # `includes` raises if called without arguments.
     relation = relation.includes(*includes) if includes.any?
-    relation = relation.with_attached_cover if selected.call(:cover_url)
+    relation = relation.with_attached_cover if COVER_FIELDS.any?(&selected)
 
     relation
   end

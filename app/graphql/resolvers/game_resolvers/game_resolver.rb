@@ -67,7 +67,8 @@ module Resolvers
         # in one joined query. That one has no LIMIT, since Rails would then
         # need a second query to apply it to the joined rows; every filter is
         # a unique ID, so it matches at most one game anyway.
-        return games.first unless lookahead.selects?(:cover_url)
+        # The cover size fields read the same attachment and blob.
+        return games.first unless GamePreloads::COVER_FIELDS.any? { |field| lookahead.selects?(field) }
 
         games.eager_load(AttachmentPreloads::COVER).to_a.first
       end

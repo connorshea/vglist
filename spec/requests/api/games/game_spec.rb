@@ -333,6 +333,27 @@ RSpec.describe "Game query API", type: :request do
       expect(queries.grep(/active_storage|FROM "games"/).size).to eq(1)
     end
 
+    it "loads the game and its cover size in one query" do
+      game_with_cover.cover.blob.analyze
+      query_string = <<-GRAPHQL
+        query($id: ID!) {
+          game(id: $id) {
+            coverWidth
+            coverHeight
+          }
+        }
+      GRAPHQL
+
+      queries = []
+      callback = ->(*, payload) { queries << payload[:sql] unless payload[:name] == 'SCHEMA' }
+      result = ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
+        api_request(query_string, variables: { id: game_with_cover.id }, token: access_token)
+      end
+
+      expect(result.graphql_dig(:game, :coverWidth)).to be_present
+      expect(queries.grep(/active_storage|FROM "games"/).size).to eq(1)
+    end
+
     it "finds a game by Steam App ID with its cover" do
       game_with_steam_app_id.cover.attach(io: Rails.root.join('spec/factories/images/crysis.jpg').open, filename: 'crysis.jpg')
       query_string = <<-GRAPHQL
