@@ -183,6 +183,20 @@ RSpec.describe WikidataAssociationCheck do
       expect(game.reload.series_id).to be_nil
     end
 
+    it 'clears the series of a game that fails validation, with a version and counter cache update', versioning: true do
+      series = create(:series, wikidata_id: 600)
+      game = create(:game, wikidata_id: 100, series: series)
+      game.update_column(:name, 'a' * 121) # rubocop:disable Rails/SkipsModelValidations
+      stub_wikidata(100 => { 'P179' => [[600, :deprecated]] })
+
+      check = described_class.new
+      expect { check.each_result { |result| check.remove(result) } }
+        .to change { game.versions.count }.by(1)
+
+      expect(game.reload.series_id).to be_nil
+      expect(series.reload.games_count).to eq(0)
+    end
+
     it 'returns false when the association is already gone' do
       game = create(:game, wikidata_id: 100)
       create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))

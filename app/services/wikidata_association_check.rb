@@ -141,7 +141,13 @@ class WikidataAssociationCheck
       # Locked, so a series changed by hand in the meantime isn't cleared.
       Game.transaction do
         game = Game.lock.find_by(id: result.game_id, series_id: result.record_id)
-        game.present? && game.update!(series_id: nil)
+        next false if game.nil?
+
+        # Skip validations: clearing the series can't make a game invalid, and
+        # an older game that fails a newer validation (say, a long name) would
+        # otherwise abort the whole run on the same game every time.
+        game.series_id = nil
+        game.save!(validate: false)
       end
     end
   end
