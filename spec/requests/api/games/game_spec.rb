@@ -90,6 +90,46 @@ RSpec.describe "Game query API", type: :request do
       )
     end
 
+    it "returns the size of the original cover" do
+      game_with_cover.cover.blob.analyze
+      query_string = <<-GRAPHQL
+        query($id: ID!) {
+          game(id: $id) {
+            coverWidth
+            coverHeight
+          }
+        }
+      GRAPHQL
+
+      result = api_request(query_string, variables: { id: game_with_cover.id }, token: access_token)
+
+      blob = game_with_cover.cover.blob.reload
+      expect(blob.metadata['width']).to be_a(Integer)
+      expect(result.graphql_dig(:game)).to eq(
+        {
+          coverWidth: blob.metadata['width'],
+          coverHeight: blob.metadata['height']
+        }
+      )
+    end
+
+    it "returns a null cover size when the cover hasn't been analyzed or there's no cover" do
+      game_with_cover.cover.blob.update!(metadata: { identified: true })
+      query_string = <<-GRAPHQL
+        query($id: ID!) {
+          game(id: $id) {
+            coverWidth
+            coverHeight
+          }
+        }
+      GRAPHQL
+
+      [game_with_cover, game].each do |g|
+        result = api_request(query_string, variables: { id: g.id }, token: access_token)
+        expect(result.graphql_dig(:game)).to eq({ coverWidth: nil, coverHeight: nil })
+      end
+    end
+
     it "returns other data for game" do
       game_with_release_date
       query_string = <<-GRAPHQL
