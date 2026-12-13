@@ -85,9 +85,13 @@
         <div class="game-hero-inner">
           <div class="game-hero-cover">
             <!-- Covers keep their own shape (square, 16:9, …) in a fixed-width column.
-                 The box is sized before the image arrives so nothing below it moves. -->
+                 The box is sized before the image arrives so nothing below it moves.
+                 Keyed by game so moving to another game's page starts a fresh <img>:
+                 a reused one keeps showing (and sizing itself from) the previous
+                 cover until the new one has downloaded. -->
             <img
               v-if="game.coverUrl"
+              :key="game.id"
               :src="game.coverUrl"
               :alt="`Cover for ${game.name}`"
               :style="{ aspectRatio: coverAspectRatio }"
