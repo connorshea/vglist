@@ -101,6 +101,17 @@ FROM base
 COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
 COPY --from=build /rails /rails
 
+# Debian security fixes (glibc, OpenSSL, ...) that landed after the pinned
+# base image was built, so they reach prod without waiting for Docker Hub to
+# rebuild the tag and Dependabot to bump the digest. Kept in this stage, after
+# the gems, so a refresh never re-runs `bundle install`. CI passes the UTC
+# date as OS_UPGRADE_DATE: the build cache would otherwise keep reusing the
+# first upgrade forever, and the date makes it re-run once a day instead.
+ARG OS_UPGRADE_DATE
+RUN apt-get update -qq && \
+    apt-get upgrade --no-install-recommends -y && \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives
+
 # Run as an unprivileged user; only runtime-writable dirs are theirs.
 RUN groupadd --system --gid 1000 rails && \
     useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash && \
