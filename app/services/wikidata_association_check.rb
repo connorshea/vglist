@@ -139,7 +139,13 @@ class WikidataAssociationCheck
       join_class.where(game_id: result.game_id, foreign_key => result.record_id).destroy_all.any?
     else
       game = Game.find_by(id: result.game_id, series_id: result.record_id)
-      game.present? && game.update!(series_id: nil)
+      return false if game.nil?
+
+      # Skip validations: clearing the series can't make a game invalid, and
+      # an older game that fails a newer validation (say, a long name) would
+      # otherwise abort the whole run on the same game every time.
+      game.series_id = nil
+      game.save!(validate: false)
     end
   end
 
