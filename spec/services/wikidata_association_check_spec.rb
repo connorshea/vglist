@@ -4,14 +4,21 @@ require 'rails_helper'
 
 RSpec.describe WikidataAssociationCheck do
   # Fake Wikidata: `values` maps an item ID to { 'P400' => [value IDs], ... }.
-  # Answers for whichever items are in the query's VALUES clause.
+  # A value given as [id, :deprecated] comes back as a deprecated statement;
+  # the rest are normal rank. Answers for whichever items are in the query's
+  # VALUES clause.
   def stub_wikidata(values)
     allow(WikidataSparql).to receive(:query) do |sparql|
       items = sparql[/VALUES \?item \{([^}]*)\}/, 1].scan(/wd:Q(\d+)/).flatten.map(&:to_i)
       items.flat_map do |item|
         values.fetch(item, {}).flat_map do |property, ids|
-          ids.map do |id|
-            { item: "http://www.wikidata.org/entity/Q#{item}", property: property, value: "http://www.wikidata.org/entity/Q#{id}" }
+          ids.map do |id, rank|
+            {
+              item: "http://www.wikidata.org/entity/Q#{item}",
+              property: property,
+              value: "http://www.wikidata.org/entity/Q#{id}",
+              rank: rank == :deprecated ? 'http://wikiba.se/ontology#DeprecatedRank' : 'http://wikiba.se/ontology#NormalRank'
+            }
           end
         end
       end
@@ -42,7 +49,8 @@ RSpec.describe WikidataAssociationCheck do
           record_id: wrong.id,
           record_name: 'Wrong Platform',
           record_wikidata_id: 500,
-          wikidata_values: 2
+          wikidata_values: 2,
+          deprecated: false
         }
       ]
     )
@@ -92,12 +100,38 @@ RSpec.describe WikidataAssociationCheck do
     expect { described_class.new(associations: [:stores]) }.to raise_error(ArgumentError, /stores/)
   end
 
-  it 'leaves out deprecated statements in the query' do
-    create(:game, wikidata_id: 100)
-    stub_wikidata({})
-    results
+  it 'reports associations Wikidata only has as deprecated statements' do
+    game = create(:game, wikidata_id: 100)
+    deprecated = create(:platform, wikidata_id: 500)
+    create(:game_platform, game: game, platform: deprecated)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 501))
+    stub_wikidata(100 => { 'P400' => [[500, :deprecated], 501] })
 
-    expect(WikidataSparql).to have_received(:query).with(/FILTER\(\?rank != wikibase:DeprecatedRank\)/)
+    expect(results.map { |result| [result.record_wikidata_id, result.wikidata_values, result.deprecated] }).to eq([[500, 1, true]])
+  end
+
+  it 'reports deprecated associations even when the item has no other values' do
+    game = create(:game, wikidata_id: 100)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+    stub_wikidata(100 => { 'P400' => [[500, :deprecated]] })
+
+    expect(results.map { |result| [result.record_wikidata_id, result.wikidata_values, result.deprecated] }).to eq([[500, 0, true]])
+  end
+
+  it 'does not report a value that also has a non-deprecated statement' do
+    game = create(:game, wikidata_id: 100)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+    stub_wikidata(100 => { 'P400' => [[500, :deprecated], 500] })
+
+    expect(results).to be_empty
+  end
+
+  it 'does not mark associations missing from Wikidata as deprecated' do
+    game = create(:game, wikidata_id: 100)
+    create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+    stub_wikidata(100 => { 'P400' => [[501, :deprecated], 502] })
+
+    expect(results.map(&:deprecated)).to eq([false])
   end
 
   it 'queries Wikidata in chunks' do
@@ -107,6 +141,74 @@ RSpec.describe WikidataAssociationCheck do
 
     results
     expect(WikidataSparql).to have_received(:query).twice
+  end
+
+  describe '#remove' do
+    it 'destroys the join row and updates the counter cache' do
+      game = create(:game, wikidata_id: 100)
+      platform = create(:platform, wikidata_id: 500)
+      kept = create(:platform, wikidata_id: 501)
+      create(:game_platform, game: game, platform: platform)
+      create(:game_platform, game: game, platform: kept)
+      stub_wikidata(100 => { 'P400' => [[500, :deprecated], 501] })
+
+      check = described_class.new
+      check.each_result { |result| expect(check.remove(result)).to be(true) }
+
+      expect(game.platforms.pluck(:id)).to eq([kept.id])
+      expect(platform.reload.games_count).to eq(0)
+    end
+
+    it 'recounts companies' do
+      game = create(:game, wikidata_id: 100)
+      company = create(:company, wikidata_id: 603)
+      create(:game_developer, game: game, company: company)
+      stub_wikidata(100 => { 'P178' => [[603, :deprecated]] })
+
+      check = described_class.new
+      check.each_result { |result| check.remove(result) }
+
+      expect(game.developers).to be_empty
+      expect(company.reload.games_count).to eq(0)
+    end
+
+    it 'clears the series' do
+      series = create(:series, wikidata_id: 600)
+      game = create(:game, wikidata_id: 100, series: series)
+      stub_wikidata(100 => { 'P179' => [[600, :deprecated]] })
+
+      check = described_class.new
+      check.each_result { |result| check.remove(result) }
+
+      expect(game.reload.series_id).to be_nil
+    end
+
+    it 'clears the series of a game that fails validation, with a version and counter cache update', versioning: true do
+      series = create(:series, wikidata_id: 600)
+      game = create(:game, wikidata_id: 100, series: series)
+      game.update_column(:name, 'a' * 121) # rubocop:disable Rails/SkipsModelValidations
+      stub_wikidata(100 => { 'P179' => [[600, :deprecated]] })
+
+      check = described_class.new
+      expect { check.each_result { |result| check.remove(result) } }
+        .to change { game.versions.count }.by(1)
+
+      expect(game.reload.series_id).to be_nil
+      expect(series.reload.games_count).to eq(0)
+    end
+
+    it 'returns false when the association is already gone' do
+      game = create(:game, wikidata_id: 100)
+      create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+      stub_wikidata(100 => { 'P400' => [[500, :deprecated]] })
+
+      check = described_class.new
+      found = []
+      check.each_result { |result| found << result }
+      GamePlatform.delete_all
+
+      expect(check.remove(found.first)).to be(false)
+    end
   end
 
   it 'never writes to the games' do
