@@ -1870,7 +1870,6 @@ export interface GlobalSearchQuery {
   globalSearch: {
     nodes: Array<
       | { searchableId: string; searchableType: SearchableEnum; content: string }
-      | { searchableId: string; searchableType: SearchableEnum; content: string }
       | {
           searchableId: string;
           searchableType: SearchableEnum;
@@ -1879,9 +1878,6 @@ export interface GlobalSearchQuery {
           developerName: string | null;
           releaseDate: string | null;
         }
-      | { searchableId: string; searchableType: SearchableEnum; content: string }
-      | { searchableId: string; searchableType: SearchableEnum; content: string }
-      | { searchableId: string; searchableType: SearchableEnum; content: string }
       | {
           searchableId: string;
           searchableType: SearchableEnum;
