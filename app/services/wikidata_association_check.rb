@@ -138,8 +138,11 @@ class WikidataAssociationCheck
       foreign_key = join_class.reflect_on_association(config[:record]).foreign_key
       join_class.where(game_id: result.game_id, foreign_key => result.record_id).destroy_all.any?
     else
-      game = Game.find_by(id: result.game_id, series_id: result.record_id)
-      game.present? && game.update!(series_id: nil)
+      # Locked, so a series changed by hand in the meantime isn't cleared.
+      Game.transaction do
+        game = Game.lock.find_by(id: result.game_id, series_id: result.record_id)
+        game.present? && game.update!(series_id: nil)
+      end
     end
   end
 
