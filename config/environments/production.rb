@@ -56,6 +56,12 @@ Rails.application.configure do
     redirect: { exclude: ->(request) { request.path == "/health" } }
   }
 
+  # App Platform probes the health check every few seconds. Don't log those
+  # requests (the "Started", "Processing by" and "Completed" lines), which the
+  # Sentry logger patch would otherwise forward and which made up about half
+  # of the logs sent to Sentry. Errors are still logged.
+  config.silence_healthcheck_path = "/health"
+
   # "info" includes generic and useful information about system operation, but avoids logging too much
   # information to avoid inadvertent exposure of personally identifiable information (PII). If you
   # want to log everything, set the level to "debug".

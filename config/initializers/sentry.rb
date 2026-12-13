@@ -12,6 +12,16 @@ SENTRY_TRACES_SAMPLE_RATE = ENV.fetch('SENTRY_TRACES_SAMPLE_RATE', '0.25').to_f
 # traced in the browser is traced through the API too, and an untraced one
 # isn't. The health check (App Platform probes it every few seconds, Sentry
 # uptime every minute) is never traced, so it can't eat the quota.
+# Drops the structured log sentry-rails writes for each health check request.
+# config.silence_healthcheck_path (config/environments/production.rb) mutes
+# the Rails logger for /health, but this log comes from an
+# ActionController notification subscriber that ignores the logger's level.
+SENTRY_BEFORE_SEND_LOG = lambda do |log|
+  next nil if log.attributes[:controller] == 'Api::HealthController'
+
+  log
+end
+
 SENTRY_TRACES_SAMPLER = lambda do |sampling_context|
   next 0.0 if sampling_context.dig(:env, 'PATH_INFO') == '/health'
 
@@ -76,6 +86,7 @@ Sentry.init do |config|
   config.enabled_patches = [:logger]
 
   config.rails.structured_logging.enabled = true
+  config.before_send_log = SENTRY_BEFORE_SEND_LOG
 
   # No ActiveRecord subscriber: it sends a log for every SQL query, which
   # used up the monthly log quota within a few days.

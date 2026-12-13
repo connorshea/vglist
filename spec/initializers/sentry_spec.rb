@@ -28,6 +28,31 @@ RSpec.describe 'Sentry initializer' do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe 'before_send_log' do
+    subject(:filter) { SENTRY_BEFORE_SEND_LOG }
+
+    it 'drops the structured log for health check requests' do
+      log = Sentry::LogEvent.new(level: :info, body: 'Api::HealthController#show',
+                                 attributes: { controller: 'Api::HealthController', action: 'show', path: '/health' })
+      expect(filter.call(log)).to be_nil
+    end
+
+    it 'keeps logs for other requests' do
+      log = Sentry::LogEvent.new(level: :info, body: 'GraphqlController#execute',
+                                 attributes: { controller: 'GraphqlController', action: 'execute' })
+      expect(filter.call(log)).to be(log)
+    end
+
+    it 'keeps logs without a controller' do
+      log = Sentry::LogEvent.new(level: :info, body: 'Performed ActiveStorage::PurgeJob')
+      expect(filter.call(log)).to be(log)
+    end
+
+    it 'is the configured before_send_log' do
+      expect(Sentry.configuration.before_send_log).to be(SENTRY_BEFORE_SEND_LOG)
+    end
+  end
+
   describe 'configuration' do
     subject(:config) { Sentry.configuration }
 
