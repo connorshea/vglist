@@ -39,6 +39,9 @@ class Game < ApplicationRecord
 
   belongs_to :series, optional: true, counter_cache: :games_count
 
+  # Covers must be smaller than this.
+  MAX_COVER_SIZE = 4.megabytes
+
   # Only use one of the pre-set sizes for these images.
   COVER_SIZES = {
     small: [200, 300],
@@ -151,7 +154,7 @@ class Game < ApplicationRecord
   validates :cover,
     attached: false,
     content_type: { in: ActiveStorage.variable_content_types, spoofing_protection: true },
-    size: { less_than: 4.megabytes },
+    size: { less_than: MAX_COVER_SIZE },
     if: -> { attachment_changes["cover"].present? }
 
   validates :avg_rating,

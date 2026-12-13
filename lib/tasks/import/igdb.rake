@@ -75,9 +75,9 @@ namespace :import do
         else
           # Cover URLs returned from the API look like this (usually):
           # "//images.igdb.com/igdb/image/upload/t_thumb/co2lc8.jpg"
-          # So we change it to have a protocol and use the 1080p size.
+          # So we change it to have a protocol and use the original, full-resolution size.
           includes_protocol = cover_url.start_with?('https:')
-          igdb_game['cover']['url'] = "#{includes_protocol ? '' : 'https:'}#{cover_url.gsub('t_thumb', 't_1080p')}"
+          igdb_game['cover']['url'] = "#{includes_protocol ? '' : 'https:'}#{cover_url.gsub('t_thumb', 't_original')}"
           igdb_game
         end
       end
@@ -264,11 +264,12 @@ namespace :import do
         (steps << gc_text).join(', ')
       end
       # The cover URL comes out of the IGDB API response, so it's fetched
-      # through RemoteImageFetcher, which refuses non-public addresses. This
+      # through RemoteImageFetcher (via IgdbCoverFetcher, which falls back to
+      # 1080p for an oversized original), which refuses non-public addresses. This
       # also catches the case where the cover image doesn't actually exist.
       begin
         timed.call(:wait) { wait_for_turn.call }
-        cover = timed.call(:download) { RemoteImageFetcher.fetch(cover_url) }
+        cover = timed.call(:download) { IgdbCoverFetcher.fetch(cover_url) }
       rescue RemoteImageFetcher::Error => e
         next [false, ["#{label} | Error: #{e}"]]
       end

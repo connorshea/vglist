@@ -116,7 +116,7 @@ class IgdbCoverReplacement
     end
 
     wait_for_download_turn
-    image = RemoteImageFetcher.fetch(result.igdb_cover_url)
+    image = IgdbCoverFetcher.fetch(result.igdb_cover_url)
     begin
       attach_cover(image, result)
     ensure
@@ -225,10 +225,11 @@ class IgdbCoverReplacement
 
   # Cover URLs from the API look like
   # "//images.igdb.com/igdb/image/upload/t_thumb/co2lc8.jpg"; add the protocol
-  # and ask for the 1080p size instead.
+  # and ask for the original, full-resolution size instead. IgdbCoverFetcher
+  # falls back to 1080p when the original is too big to be a cover.
   def full_size_url(url)
     url = "https:#{url}" if url.start_with?('//')
-    url.sub('/t_thumb/', '/t_1080p/')
+    url.sub('/t_thumb/', '/t_original/')
   end
 
   def unchanged?(game, result)

@@ -28,7 +28,7 @@ RSpec.describe IgdbCoverReplacement do
   end
 
   def stub_download(width, height)
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg(width, height), headers: { 'Content-Type' => 'image/jpeg' })
   end
 
@@ -51,7 +51,7 @@ RSpec.describe IgdbCoverReplacement do
     result = results.sole
 
     expect(result.to_h).to include(action: :replaced, old_width: 100, old_height: 50, igdb_width: 300, igdb_height: 400,
-                                   igdb_cover_url: "https://images.igdb.com/igdb/image/upload/t_1080p/#{game.igdb_id}.jpg")
+                                   igdb_cover_url: "https://images.igdb.com/igdb/image/upload/t_original/#{game.igdb_id}.jpg")
     cover = game.reload.cover
     expect(cover.blob).not_to eq(old_blob)
     expect(cover.filename.to_s).to eq("#{game.id}_from_igdb.jpg")
@@ -163,8 +163,8 @@ RSpec.describe IgdbCoverReplacement do
   it 'reports a failed download and keeps going', :aggregate_failures do
     games = [game_with_cover(100, 50), game_with_cover(100, 50)]
     stub_igdb(games.index_with { [300, 400] })
-    stub_request(:get, %r{t_1080p/#{games.first.igdb_id}}).to_return(status: 404)
-    stub_request(:get, %r{t_1080p/#{games.second.igdb_id}})
+    stub_request(:get, %r{t_original/#{games.first.igdb_id}}).to_return(status: 404)
+    stub_request(:get, %r{t_original/#{games.second.igdb_id}})
       .to_return(status: 200, body: jpeg(30, 40), headers: { 'Content-Type' => 'image/jpeg' })
 
     by_game = results.index_by(&:game_id)

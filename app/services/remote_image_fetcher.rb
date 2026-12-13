@@ -34,6 +34,9 @@ class RemoteImageFetcher
   # Raised when a URL is rejected without a request being made.
   class UnsafeUrlError < Error; end
 
+  # Raised when the response is over MAX_SIZE.
+  class TooLargeError < Error; end
+
   ALLOWED_SCHEMES = ['http', 'https'].freeze
 
   # Address ranges a cover must never be fetched from: loopback, RFC 1918 and
@@ -250,7 +253,7 @@ class RemoteImageFetcher
     raise Error, "Expected an image, got #{content_type.presence || 'no content type'}." unless content_type.start_with?('image/')
 
     declared_size = response['content-length']&.to_i
-    raise Error, "Image is larger than #{MAX_SIZE} bytes (#{declared_size})." if declared_size && declared_size > MAX_SIZE
+    raise TooLargeError, "Image is larger than #{MAX_SIZE} bytes (#{declared_size})." if declared_size && declared_size > MAX_SIZE
 
     tempfile = Tempfile.new('vglist-cover')
     tempfile.binmode
@@ -259,7 +262,7 @@ class RemoteImageFetcher
     begin
       response.read_body do |chunk|
         size += chunk.bytesize
-        raise Error, "Image is larger than #{MAX_SIZE} bytes." if size > MAX_SIZE
+        raise TooLargeError, "Image is larger than #{MAX_SIZE} bytes." if size > MAX_SIZE
 
         tempfile.write(chunk)
       end
