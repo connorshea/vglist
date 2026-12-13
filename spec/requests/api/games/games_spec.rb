@@ -560,6 +560,26 @@ RSpec.describe "Games API", type: :request do
         expect(tables).not_to include('game_developers', 'game_genres')
       end
 
+      it "preloads the cover when only its size is selected" do
+        query_string = <<-GRAPHQL
+          query {
+            games {
+              nodes {
+                coverWidth
+                coverHeight
+              }
+            }
+          }
+        GRAPHQL
+
+        # The first request warms up caches that would inflate its count.
+        api_request(query_string, token: access_token)
+        baseline = query_count { api_request(query_string, token: access_token) }
+        create(:game_with_cover)
+
+        expect(query_count { api_request(query_string, token: access_token) }).to eq(baseline)
+      end
+
       it "returns the same data regardless of which associations are preloaded" do
         query_string = <<-GRAPHQL
           query {
