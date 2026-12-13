@@ -114,7 +114,9 @@
                 <div class="result-info">
                   <div class="result-title">{{ game.content }}</div>
                   <div class="result-meta result-meta--stacked">
-                    <span v-if="game.releaseDate" class="result-year">{{ releaseYear(game.releaseDate) }}</span>
+                    <span v-if="releaseYear(game.releaseDate)" class="result-year">{{
+                      releaseYear(game.releaseDate)
+                    }}</span>
                     <span v-if="game.developerName" class="result-developer" :title="game.developerName">{{
                       game.developerName
                     }}</span>
@@ -289,6 +291,7 @@ import type {
 import { Search, X, Gamepad2, Briefcase, Monitor, Users, Shapes } from "@lucide/vue";
 import { extractGqlError } from "@/utils/graphql-errors";
 import { coverPlaceholderStyle } from "@/utils/cover-placeholder";
+import { releaseYear } from "@/utils/dates";
 
 const router = useRouter();
 const { isOpen, close, takeInitialQuery } = useSearchOverlay();
@@ -624,10 +627,6 @@ function gameInitials(name: string): string {
     .slice(0, 4)
     .map((w) => w.charAt(0).toUpperCase())
     .join("");
-}
-
-function releaseYear(date: string): string {
-  return date.split("-")[0];
 }
 </script>
 
