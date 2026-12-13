@@ -225,10 +225,10 @@ class IgdbCoverReplacement
 
   # Cover URLs from the API look like
   # "//images.igdb.com/igdb/image/upload/t_thumb/co2lc8.jpg"; add the protocol
-  # and ask for the 1080p size instead.
+  # and ask for the original, full-resolution size instead.
   def full_size_url(url)
     url = "https:#{url}" if url.start_with?('//')
-    url.sub('/t_thumb/', '/t_1080p/')
+    url.sub('/t_thumb/', '/t_original/')
   end
 
   def unchanged?(game, result)

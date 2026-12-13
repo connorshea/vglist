@@ -27,7 +27,7 @@ RSpec.describe 'import:igdb:replace_wide_covers', type: :task do
 
     stub_request(:post, %r{id\.twitch\.tv/oauth2/token})
       .to_return(status: 200, body: { access_token: 'token' }.to_json)
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg(30, 40), headers: { 'Content-Type' => 'image/jpeg' })
   end
 
