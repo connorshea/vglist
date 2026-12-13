@@ -38,7 +38,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
   it 'attaches each cover with its dimensions and every size already created' do
     games = Array.new(3) { |i| create(:game, igdb_id: "game-#{i}") }
     stub_igdb(games.map(&:igdb_id))
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
 
     run_task
@@ -54,7 +54,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
   it "times the cover's validations, and removes the callbacks that do it afterwards" do
     game = create(:game, igdb_id: 'game-0')
     stub_igdb([game.igdb_id])
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
     callbacks_before = Game._validation_callbacks.count
     # The task logs each cover's timings through its progress bar.
@@ -72,7 +72,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
   it "keeps importing when a cover's sizes can't be created" do
     games = Array.new(2) { |i| create(:game, igdb_id: "game-#{i}") }
     stub_igdb(games.map(&:igdb_id))
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
     backfill = instance_double(VariantBackfillService)
     allow(backfill).to receive(:call).and_raise(Vips::Error, 'corrupt image')
@@ -94,7 +94,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
     it "doesn't enqueue TransformJobs for the sizes it creates itself, but still does for other attachments" do
       game = create(:game, igdb_id: 'game-0')
       stub_igdb([game.igdb_id])
-      stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+      stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
         .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
 
       expect { run_task }.not_to have_enqueued_job(ActiveStorage::TransformJob)
@@ -110,7 +110,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
   it "ends with the download pass's CPU and GC totals" do
     games = Array.new(2) { |i| create(:game, igdb_id: "game-#{i}") }
     stub_igdb(games.map(&:igdb_id))
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
 
     expect(run_task).to match(/Download pass: 2 games in [\d.]+s, using [\d.]+s of CPU \([\d.]+s per game\), [\d.]+s of it in GC \(\d+ major and \d+ minor collections\)\./)
@@ -130,7 +130,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
   it 'skips a game deleted after the list of games was made' do
     games = Array.new(2) { |i| create(:game, igdb_id: "game-#{i}") }
     stub_igdb(games.map(&:igdb_id))
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
       .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
     # Delete one game once IGDB has answered, before the download pass reaches it.
     deleted = games.first
@@ -149,7 +149,7 @@ RSpec.describe 'import:igdb:covers', type: :task do
     games = Array.new(4) { |i| create(:game, igdb_id: "game-#{i}") }
     stub_igdb(games.map(&:igdb_id))
     started = []
-    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/}).to_return do
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/}).to_return do
       started << Process.clock_gettime(Process::CLOCK_MONOTONIC)
       { status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' } }
     end

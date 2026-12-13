@@ -75,9 +75,9 @@ namespace :import do
         else
           # Cover URLs returned from the API look like this (usually):
           # "//images.igdb.com/igdb/image/upload/t_thumb/co2lc8.jpg"
-          # So we change it to have a protocol and use the 1080p size.
+          # So we change it to have a protocol and use the original, full-resolution size.
           includes_protocol = cover_url.start_with?('https:')
-          igdb_game['cover']['url'] = "#{includes_protocol ? '' : 'https:'}#{cover_url.gsub('t_thumb', 't_1080p')}"
+          igdb_game['cover']['url'] = "#{includes_protocol ? '' : 'https:'}#{cover_url.gsub('t_thumb', 't_original')}"
           igdb_game
         end
       end
