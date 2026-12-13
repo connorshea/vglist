@@ -182,7 +182,17 @@ jobs:
         VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
         VITE_TURNSTILE_SITE_KEY=${{ secrets.VITE_TURNSTILE_SITE_KEY }}
         VITE_SENTRY_RELEASE=${{ github.sha }}
+    # The Dockerfiles run the OS package upgrade after an OS_UPGRADE_DATE ARG,
+    # so the cached upgrade layer is rebuilt once a day. Picked once here and
+    # reused by the push job, so it rebuilds the image this job tested even
+    # across midnight UTC.
+    outputs:
+      os-upgrade-date: ${{ steps.os-upgrade-date.outputs.date }}
     steps:
+      - name: Pick the OS upgrade date
+        id: os-upgrade-date
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -196,7 +206,9 @@ jobs:
           context: .
           file: frontend/Dockerfile
           tags: vglist-frontend
-          build-args: ${{ env.BUILD_ARGS }}
+          build-args: |
+            ${{ env.BUILD_ARGS }}
+            OS_UPGRADE_DATE=${{ steps.os-upgrade-date.outputs.date }}
           # Lets vite.config.ts upload source maps to Sentry, on main only. A
           # BuildKit secret, so it stays out of the image and the cache key.
           secrets: ${{ env.PUSH == 'true' && secrets.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
@@ -437,7 +449,9 @@ jobs:
           tags: |
             ${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-args: ${{ env.BUILD_ARGS }}
+          build-args: |
+            ${{ env.BUILD_ARGS }}
+            OS_UPGRADE_DATE=${{ needs.frontend.outputs.os-upgrade-date }}
           secrets: ${{ secrets.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
           push: true
           provenance: false
