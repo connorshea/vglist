@@ -6,7 +6,8 @@ require 'wikidata_sparql'
 # publishers and series) that the game's Wikidata item doesn't have. The
 # `import:update:*` tasks only ever add associations from Wikidata, so one
 # that was wrong and later fixed on Wikidata stays in vglist forever. This
-# reports them for review. Read-only: it never writes to the games.
+# reports them for review, and `remove` deletes one. Checking never writes
+# to the games.
 #
 # Associations can also be added by hand in vglist, so a reported one isn't
 # necessarily wrong.
@@ -119,6 +120,26 @@ class WikidataAssociationCheck
       end
 
       on_chunk&.call(games.length)
+    end
+  end
+
+  # Remove a reported association from its game. Join rows are destroyed and
+  # series cleared through the models, so counter caches stay right and the
+  # series change gets a PaperTrail version.
+  #
+  # @param [Result] result
+  # @return [Boolean] whether anything was removed; false when the
+  #   association is already gone
+  def remove(result)
+    config = ASSOCIATIONS.fetch(result.association)
+
+    if config[:join]
+      join_class = Game.reflect_on_association(config[:join]).klass
+      foreign_key = join_class.reflect_on_association(config[:record]).foreign_key
+      join_class.where(game_id: result.game_id, foreign_key => result.record_id).destroy_all.any?
+    else
+      game = Game.find_by(id: result.game_id, series_id: result.record_id)
+      game.present? && game.update!(series_id: nil)
     end
   end
 

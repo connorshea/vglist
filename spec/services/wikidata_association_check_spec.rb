@@ -143,6 +143,60 @@ RSpec.describe WikidataAssociationCheck do
     expect(WikidataSparql).to have_received(:query).twice
   end
 
+  describe '#remove' do
+    it 'destroys the join row and updates the counter cache' do
+      game = create(:game, wikidata_id: 100)
+      platform = create(:platform, wikidata_id: 500)
+      kept = create(:platform, wikidata_id: 501)
+      create(:game_platform, game: game, platform: platform)
+      create(:game_platform, game: game, platform: kept)
+      stub_wikidata(100 => { 'P400' => [[500, :deprecated], 501] })
+
+      check = described_class.new
+      check.each_result { |result| expect(check.remove(result)).to be(true) }
+
+      expect(game.platforms.pluck(:id)).to eq([kept.id])
+      expect(platform.reload.games_count).to eq(0)
+    end
+
+    it 'recounts companies' do
+      game = create(:game, wikidata_id: 100)
+      company = create(:company, wikidata_id: 603)
+      create(:game_developer, game: game, company: company)
+      stub_wikidata(100 => { 'P178' => [[603, :deprecated]] })
+
+      check = described_class.new
+      check.each_result { |result| check.remove(result) }
+
+      expect(game.developers).to be_empty
+      expect(company.reload.games_count).to eq(0)
+    end
+
+    it 'clears the series' do
+      series = create(:series, wikidata_id: 600)
+      game = create(:game, wikidata_id: 100, series: series)
+      stub_wikidata(100 => { 'P179' => [[600, :deprecated]] })
+
+      check = described_class.new
+      check.each_result { |result| check.remove(result) }
+
+      expect(game.reload.series_id).to be_nil
+    end
+
+    it 'returns false when the association is already gone' do
+      game = create(:game, wikidata_id: 100)
+      create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
+      stub_wikidata(100 => { 'P400' => [[500, :deprecated]] })
+
+      check = described_class.new
+      found = []
+      check.each_result { |result| found << result }
+      GamePlatform.delete_all
+
+      expect(check.remove(found.first)).to be(false)
+    end
+  end
+
   it 'never writes to the games' do
     game = create(:game, wikidata_id: 100)
     create(:game_platform, game: game, platform: create(:platform, wikidata_id: 500))
