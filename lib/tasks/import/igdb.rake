@@ -264,11 +264,12 @@ namespace :import do
         (steps << gc_text).join(', ')
       end
       # The cover URL comes out of the IGDB API response, so it's fetched
-      # through RemoteImageFetcher, which refuses non-public addresses. This
+      # through RemoteImageFetcher (via IgdbCoverFetcher, which falls back to
+      # 1080p for an oversized original), which refuses non-public addresses. This
       # also catches the case where the cover image doesn't actually exist.
       begin
         timed.call(:wait) { wait_for_turn.call }
-        cover = timed.call(:download) { RemoteImageFetcher.fetch(cover_url) }
+        cover = timed.call(:download) { IgdbCoverFetcher.fetch(cover_url) }
       rescue RemoteImageFetcher::Error => e
         next [false, ["#{label} | Error: #{e}"]]
       end
