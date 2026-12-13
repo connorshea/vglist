@@ -12,13 +12,13 @@ gem 'rails', '~> 8.1.0'
 gem 'pg', '~> 1.7'
 
 # Use Puma as the app server
-gem 'puma', '~> 8.1'
+gem 'puma', '~> 8.2'
 
 # Use devise for Users and authentication.
 gem 'devise', '~> 5.0'
 
 # JWT for stateless API authentication with the Vue SPA frontend.
-gem 'jwt', '~> 3.3'
+gem 'jwt', '~> 3.4'
 
 # WebAuthn relying party, for passkey sign-in.
 gem 'webauthn', '~> 3.5'
@@ -36,7 +36,7 @@ gem 'pundit', '~> 2.5'
 gem 'pg_search', '~> 2.3'
 
 # Image transformation
-gem 'image_processing', '~> 2.2'
+gem 'image_processing', '~> 2.3'
 gem 'ruby-vips', '~> 2.3'
 
 # Validations for ActiveStorage.
