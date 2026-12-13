@@ -25,6 +25,12 @@ describe("parseDateOnly", () => {
     expect(parseDateOnly("")).toBeNull();
     expect(parseDateOnly("soon")).toBeNull();
   });
+
+  it("rejects impossible calendar dates instead of rolling them over", () => {
+    expect(parseDateOnly("2027-13-01")).toBeNull();
+    expect(parseDateOnly("2027-02-29")).toBeNull();
+    expect(parseDateOnly("2028-02-29")?.toISOString()).toBe("2028-02-29T00:00:00.000Z");
+  });
 });
 
 describe("releaseYear", () => {

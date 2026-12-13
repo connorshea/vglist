@@ -16,9 +16,12 @@ export function parseDateOnly(date: string | null | undefined): Date | null {
   if (!match) {
     return null;
   }
-  const [, year, month, day] = match;
-  const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  const [year, month, day] = match.slice(1).map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC rolls impossible dates over ("2027-02-29" becomes Mar 1), so
+  // only accept one that comes back as the same calendar date.
+  const valid = parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+  return valid ? parsed : null;
 }
 
 /** The four-digit year of a date-only string, or null if there isn't one. */
