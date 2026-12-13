@@ -51,6 +51,21 @@ RSpec.describe 'import:igdb:covers', type: :task do
     end
   end
 
+  it 'falls back to the 1080p cover when the original is too big to attach' do
+    game = create(:game, igdb_id: 'game-0')
+    stub_igdb([game.igdb_id])
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
+      .to_return(status: 200, body: 'a' * Game::MAX_COVER_SIZE, headers: { 'Content-Type' => 'image/jpeg' })
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_1080p/})
+      .to_return(status: 200, body: jpeg, headers: { 'Content-Type' => 'image/jpeg' })
+
+    run_task
+
+    cover = game.reload.cover
+    expect(cover).to be_attached
+    expect(cover.metadata).to include('width' => 40, 'height' => 60)
+  end
+
   it "times the cover's validations, and removes the callbacks that do it afterwards" do
     game = create(:game, igdb_id: 'game-0')
     stub_igdb([game.igdb_id])
