@@ -63,7 +63,7 @@ gem 'sentry-rails', '~> 7.3.0'
 # Profiler for Sentry's request profiles. Unlike StackProf it samples every
 # thread and records when each one waits for the GVL. Sentry requires it when
 # profiling is on.
-gem 'vernier', '~> 1.12', require: false
+gem 'vernier', '~> 1.13', require: false
 
 # GraphQL API https://github.com/rmosolgo/graphql-ruby
 gem 'graphql', '~> 2.6.16'
