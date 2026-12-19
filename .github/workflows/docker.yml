@@ -18,7 +18,7 @@ name: Docker
 # Setup (once):
 #   - Repo secrets VITE_SENTRY_DSN and VITE_TURNSTILE_SITE_KEY. Neither is
 #     really secret (both ship in the JS bundle), but secrets keep them out
-#     of the build logs.
+#     of the build logs (and see DOCKER_BUILD_RECORD_UPLOAD below).
 #   - Optionally SENTRY_AUTH_TOKEN (a Sentry org token): frontend builds on
 #     main upload source maps to Sentry with it. deploy.yml uses it too.
 #   - After the first push, make the vglist-api and vglist-frontend GHCR
@@ -48,6 +48,11 @@ env:
   API_CACHE: ghcr.io/connorshea/vglist-api:buildcache
   FRONTEND_CACHE: ghcr.io/connorshea/vglist-frontend:buildcache
   PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  # build-push-action uploads each build's record as a run artifact by
+  # default. The record holds the build args unmasked, and artifacts on a
+  # public repo can be downloaded by anyone, so the VITE_* secrets would end
+  # up public there even though the logs mask them. The job summary stays.
+  DOCKER_BUILD_RECORD_UPLOAD: false
 
 jobs:
   # Which parts of the repo this PR touches. Jobs below skip when their part
@@ -143,7 +148,11 @@ jobs:
             -e EDITOR -e FRONTEND_URL \
             vglist-api bin/rails credentials:edit --environment production
           sudo chmod -R a+r "$RUNNER_TEMP/credentials"
-          echo "RAILS_MASTER_KEY=$(cat "$RUNNER_TEMP/credentials/production.key")" >> "$GITHUB_ENV"
+          # Throwaway, but mask it anyway so it doesn't show in every later
+          # step's env listing or trip secret scanners.
+          key="$(cat "$RUNNER_TEMP/credentials/production.key")"
+          echo "::add-mask::$key"
+          echo "RAILS_MASTER_KEY=$key" >> "$GITHUB_ENV"
 
       # Load structure.sql first (exercises psql in the image). Running
       # db:prepare on an empty database would also run db/seeds.rb, which is
