@@ -19,7 +19,7 @@
   - `bundle install`, `pnpm --dir frontend install`, `bundle exec rails db:setup`
   - `./bin/dev` (starts Rails + the Vite dev server, an AI agent should not ever run this on a developer's local machine)
 - **Testing**: RSpec for backend (`bundle exec rspec`). Frontend uses Vitest — colocated `*.test.ts` files alongside components in `frontend/src/`, run via `pnpm --dir frontend test`.
-- **Type Checking**: Use `pnpm --dir frontend run typecheck` (`vue-tsc`) for TypeScript/Vue type checks.
+- **Type Checking**: Use `pnpm --dir frontend run typecheck` (`tsc --runExternalCode` with `@vue/content-mapper`) for TypeScript/Vue type checks.
 - **Imports**: Data import via Rake tasks.
 - **GraphQL**: Schema in `app/graphql/`; frontend queries/mutations live in `frontend/src/graphql/` and run through `graphql-request` (see the `useGraphQL` composable and `src/graphql/client.ts`). Types are generated with graphql-codegen via `pnpm --dir frontend run codegen`.
 - **pnpm**: Use `pnpm` for managing JS dependencies, scripts in `package.json`. Do not use npm or yarn.
