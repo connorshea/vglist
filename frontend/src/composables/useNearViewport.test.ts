@@ -12,7 +12,7 @@ class FakeIntersectionObserver {
   targets = new Set<Element>();
 
   constructor(
-    private callback: IntersectionObserverCallback,
+    readonly callback: IntersectionObserverCallback,
     public options?: IntersectionObserverInit
   ) {
     FakeIntersectionObserver.instances.push(this);

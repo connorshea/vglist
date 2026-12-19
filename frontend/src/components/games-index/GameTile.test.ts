@@ -6,7 +6,7 @@ class FakeIntersectionObserver {
   static instances: FakeIntersectionObserver[] = [];
   targets = new Set<Element>();
 
-  constructor(private callback: IntersectionObserverCallback) {
+  constructor(readonly callback: IntersectionObserverCallback) {
     FakeIntersectionObserver.instances.push(this);
   }
 
