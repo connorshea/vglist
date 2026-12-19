@@ -210,18 +210,20 @@ describe("GameLibraryForm sections", () => {
     return wrapper.find(`.form-section-toggle[aria-controls="${controls}"]`);
   }
 
-  it("opens Progress by default in the drawer and summarises closed sections", async () => {
+  it("opens Progress and Review by default in the drawer and summarises closed sections", async () => {
     const wrapper = await mountForm(null);
     expect(toggle(wrapper, "form-section-progress").attributes("aria-expanded")).toBe("true");
+    expect(toggle(wrapper, "form-section-review").attributes("aria-expanded")).toBe("true");
+    expect(wrapper.find("#form-comments").isVisible()).toBeTruthy();
     expect(toggle(wrapper, "form-section-owned").attributes("aria-expanded")).toBe("false");
     expect(toggle(wrapper, "form-section-owned").text()).toContain("Not set");
-    expect(toggle(wrapper, "form-section-review").text()).toContain("Optional");
 
     await toggle(wrapper, "form-section-review").trigger("click");
-    expect(toggle(wrapper, "form-section-review").attributes("aria-expanded")).toBe("true");
+    expect(toggle(wrapper, "form-section-review").attributes("aria-expanded")).toBe("false");
+    expect(toggle(wrapper, "form-section-review").text()).toContain("Optional");
   });
 
-  it("starts with every section closed in the phone sheet", async () => {
+  it("starts with only Review open in the phone sheet", async () => {
     const wrapper = mount(GameLibraryForm, {
       props: {
         gameId: "1",
@@ -235,7 +237,8 @@ describe("GameLibraryForm sections", () => {
       }
     });
     await flushPromises();
-    expect(wrapper.findAll(".form-section-toggle[aria-expanded='true']")).toHaveLength(0);
+    const open = wrapper.findAll(".form-section-toggle[aria-expanded='true']");
+    expect(open.map((el) => el.attributes("aria-controls"))).toEqual(["form-section-review"]);
   });
 
   it("shows hours and dates in the Progress summary once it's closed", async () => {

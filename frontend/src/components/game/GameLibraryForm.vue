@@ -527,9 +527,9 @@ function pickStatus(value: GamePurchaseCompletionStatus) {
 
 // ── Collapsible sections ──
 type SectionKey = "progress" | "owned" | "review";
-// The drawer has room to start with Progress open; the phone sheet starts
-// with every section closed so Save is on screen straight away.
-const openSections = ref(new Set<SectionKey>(props.variant === "drawer" ? ["progress"] : []));
+// The drawer has room to start with Progress open too. Review starts open in
+// both layouts so it's easy to find; Save is sticky, so it stays on screen.
+const openSections = ref(new Set<SectionKey>(props.variant === "drawer" ? ["progress", "review"] : ["review"]));
 
 function isOpen(key: SectionKey): boolean {
   // A progress problem has to be visible to be fixed.
