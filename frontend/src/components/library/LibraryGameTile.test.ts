@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import type { LibraryGamePurchaseFieldsFragment } from "@/types/graphql";
 import LibraryGameTile from "./LibraryGameTile.vue";

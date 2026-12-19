@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import { mount, flushPromises, RouterLinkStub } from "@vue/test-utils";
 import { nextTick, reactive } from "vue";
 import type * as Vue from "vue";

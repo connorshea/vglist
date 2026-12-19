@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { mount, flushPromises } from "@vue/test-utils";
 import SignupPage from "./SignupPage.vue";
 import type { TurnstileRenderOptions } from "@/utils/turnstile";

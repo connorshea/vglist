@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vite-plus/test";
 import { useReducedMotion, resetReducedMotionForTests } from "./useReducedMotion";
 
 function stubMatchMedia(matches: boolean) {

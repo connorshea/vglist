@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import ResourceIndex from "./ResourceIndex.vue";
 import type { ResourceIndexItem } from "./ResourceIndex.vue";

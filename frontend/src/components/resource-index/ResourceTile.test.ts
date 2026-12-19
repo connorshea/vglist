@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import ResourceTile from "./ResourceTile.vue";
 import { resetSaveDataForTests } from "@/composables/useSaveData";

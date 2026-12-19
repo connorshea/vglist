@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { roleChanges } from "./user-roles";
 
 const labels = (role: Parameters<typeof roleChanges>[0]) => roleChanges(role).map((change) => change.label);

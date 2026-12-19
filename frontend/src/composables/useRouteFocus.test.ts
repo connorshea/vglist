@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vite-plus/test";
 import { defineComponent, h } from "vue";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView, type Router } from "vue-router";

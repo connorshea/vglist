@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { defineComponent, h, ref, type Ref } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import type * as NearViewportModule from "./useNearViewport";

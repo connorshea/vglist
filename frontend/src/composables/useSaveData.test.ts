@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { nextTick } from "vue";
 import { detectSaveData, resetSaveDataForTests, useSaveData } from "./useSaveData";
 

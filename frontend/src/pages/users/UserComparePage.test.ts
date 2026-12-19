@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import { mount, flushPromises, RouterLinkStub } from "@vue/test-utils";
 import UserComparePage from "./UserComparePage.vue";
 import { GET_COMPARISON_IN_COMMON, GET_COMPARISON_ONLY, GET_LIBRARY_COMPARISON } from "@/graphql/queries/compare";

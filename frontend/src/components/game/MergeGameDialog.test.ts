@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { mount, flushPromises } from "@vue/test-utils";
 import { ClientError } from "graphql-request";
 import MergeGameDialog from "./MergeGameDialog.vue";

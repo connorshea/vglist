@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { queryCacheGeneration, readQueryCache, writeQueryCache } from "@/graphql/query-cache";
 import { uploadAvatar } from "./avatar-upload";
 

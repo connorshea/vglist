@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { flushPromises, mount } from "@vue/test-utils";
 import { ref } from "vue";
 import ExportSettings from "./ExportSettings.vue";

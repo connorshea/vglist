@@ -1,4 +1,4 @@
-import { beforeEach } from "vitest";
+import { beforeEach } from "vite-plus/test";
 import { clearQueryCache } from "@/graphql/query-cache";
 
 // The query cache lives at module level, so without this a test would see

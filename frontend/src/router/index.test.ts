@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import type * as ChunkReload from "@/utils/chunk-reload";
 import { createPinia, setActivePinia } from "pinia";
 

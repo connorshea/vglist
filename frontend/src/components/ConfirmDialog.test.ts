@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { defineComponent, h, ref } from "vue";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import ConfirmDialog from "./ConfirmDialog.vue";

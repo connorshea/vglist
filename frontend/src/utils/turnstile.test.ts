@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vite-plus/test";
 import { loadTurnstile, resetTurnstileLoaderForTests, TURNSTILE_SCRIPT_URL, type TurnstileApi } from "./turnstile";
 
 function injectedScripts() {

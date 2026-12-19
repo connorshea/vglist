@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { mount, RouterLinkStub, type VueWrapper } from "@vue/test-utils";
 
 // An IntersectionObserver the test drives by hand.

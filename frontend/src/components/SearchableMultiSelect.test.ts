@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { defineComponent, h, ref } from "vue";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import SearchableMultiSelect from "./SearchableMultiSelect.vue";

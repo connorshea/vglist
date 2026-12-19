@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import LibraryEmptyState from "./LibraryEmptyState.vue";
 

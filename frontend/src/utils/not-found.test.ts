@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { defineComponent } from "vue";
 import { notFoundLocation, searchQueryFromPath } from "./not-found";

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import ActivityPage from "./ActivityPage.vue";

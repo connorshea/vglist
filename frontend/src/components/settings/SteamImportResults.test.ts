@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vite-plus/test";
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import SteamImportResults from "./SteamImportResults.vue";
 

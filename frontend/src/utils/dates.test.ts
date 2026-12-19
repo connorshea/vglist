@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "vite-plus/test";
 import { formatDateOnly, parseDateOnly, releaseYear } from "./dates";
 
 // vitest.config.ts runs the suite in America/Los_Angeles, where midnight UTC

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import GameDetailsCard, { type GameDetails } from "./GameDetailsCard.vue";
 

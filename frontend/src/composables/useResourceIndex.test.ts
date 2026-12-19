@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { defineComponent, nextTick, reactive } from "vue";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { parse } from "graphql";

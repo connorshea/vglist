@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import { flushPromises, mount } from "@vue/test-utils";
 import AdminUnmatchedGamesPage from "./AdminUnmatchedGamesPage.vue";
 import { ADD_TO_STEAM_BLOCKLIST } from "@/graphql/mutations/admin";

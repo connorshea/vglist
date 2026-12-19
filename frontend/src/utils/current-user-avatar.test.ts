@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { AVATAR_REFRESH_INTERVAL_MS, refreshCurrentUserAvatar } from "./current-user-avatar";
 
 const { mockRequest, mockAuth } = vi.hoisted(() => ({

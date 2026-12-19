@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { mount, flushPromises, RouterLinkStub } from "@vue/test-utils";
 import GamesIndexPage from "./GamesIndexPage.vue";
 import GameTileSkeleton from "@/components/games-index/GameTileSkeleton.vue";

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "vite-plus/test";
 import { computeTrend, sparklinePoints, type TrendSnapshot } from "./statisticTrends";
 
 const NOW = new Date("2026-11-07T18:00:00Z");

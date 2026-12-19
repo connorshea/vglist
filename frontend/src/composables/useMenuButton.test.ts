@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vite-plus/test";
 import { defineComponent, h } from "vue";
 import { mount, enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { useMenuButton } from "./useMenuButton";

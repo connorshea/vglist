@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vite-plus/test";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import GameLibrarySheet from "./GameLibrarySheet.vue";

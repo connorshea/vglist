@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { COVER_PLACEHOLDER_GRADIENTS, coverPlaceholderGradient, coverPlaceholderStyle } from "./cover-placeholder";
 
 // WCAG relative luminance and contrast against white.
