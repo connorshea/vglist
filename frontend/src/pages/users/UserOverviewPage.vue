@@ -84,7 +84,6 @@
 
       <LibraryEmptyState
         v-if="topRated.totalCount === 0 && favorites.totalCount === 0"
-        :loading="false"
         :error="null"
         :library-empty="true"
         :own-library="isOwnProfile"
