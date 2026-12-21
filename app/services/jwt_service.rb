@@ -36,8 +36,12 @@ class JwtService
   # Increment the user's jwt_version to invalidate all existing tokens.
   # Uses an atomic SQL increment that skips validations, so revocation still
   # happens even if the user record is invalid for some unrelated reason.
+  #
+  # Also deletes the user's MCP grants, so signing out everywhere,
+  # changing the password, or resetting it cuts off MCP clients too.
   def self.revoke_all!(user)
     user.increment!(:jwt_version) # rubocop:disable Rails/SkipsModelValidations
+    user.mcp_grants.delete_all
   end
 
   def self.secret_key
