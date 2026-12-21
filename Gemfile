@@ -23,6 +23,9 @@ gem 'jwt', '~> 3.4'
 # WebAuthn relying party, for passkey sign-in.
 gem 'webauthn', '~> 3.5'
 
+# Model Context Protocol server, for the admin-only /mcp endpoint.
+gem 'mcp', '~> 1.14'
+
 # Use kaminari for pagination.
 gem 'kaminari', '~> 1.3'
 
