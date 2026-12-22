@@ -28,6 +28,8 @@ class Mutations::Users::ImportSteamLibrary < Mutations::BaseMutation
       updated_games_count: result.updated_games.count,
       unmatched_games: result.unmatched.sort_by { |game| game.name.to_s.downcase }
     }
+  rescue SteamImportService::AlreadyRunningError
+    raise GraphQL::ExecutionError, "A Steam import is already running for your account. Wait for it to finish, then try again."
   rescue SteamImportService::NoGamesError
     # If no games are returned, return an error message.
     raise GraphQL::ExecutionError, "Unable to find any games in your Steam library. Are you sure it's public and that you've connected the correct account?"
