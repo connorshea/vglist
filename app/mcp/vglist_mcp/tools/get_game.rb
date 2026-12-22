@@ -20,7 +20,7 @@ module VglistMcp
         game = Game.includes(:developers, :publishers, :platforms, :genres, :engines, :series, :steam_app_ids).find_by(id: game_id)
         return failure("No game with ID #{game_id} exists.") if game.nil?
 
-        game_purchase = user.game_purchases.includes(:game, :platforms, :stores).find_by(game: game)
+        game_purchase = user.game_purchases.includes(*ENTRY_PRELOADS).find_by(game: game)
 
         success(
           game_summary(game).merge(

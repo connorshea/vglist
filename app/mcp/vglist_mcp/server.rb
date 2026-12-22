@@ -21,6 +21,8 @@ module VglistMcp
       To clear a field on a library entry, list it in update_library_entry's
       `clear` (never send null), and only when the user asked to clear or
       remove that value.
+      To show the user their library with covers, call show_my_library once,
+      after all edits are done, not after each one.
       You can read the user's own reviews (get_game), but no tool can write,
       edit, or clear one. Removing a game also deletes its review, so mention
       the review before removing a game that has one.
@@ -33,11 +35,15 @@ module VglistMcp
       Tools::SearchSeries,
       Tools::ListSeriesGames,
       Tools::GetMyLibrary,
+      Tools::ShowMyLibrary,
       Tools::AddGameToLibrary,
       Tools::UpdateLibraryEntry,
       Tools::RemoveGameFromLibrary,
       Tools::ImportSteamLibrary
     ].freeze
+
+    # MCP Apps views (ui:// resources) that tools link to.
+    RESOURCES = [Resources::LibraryView].freeze
 
     def self.build(user:)
       MCP::Server.new(
@@ -46,9 +52,11 @@ module VglistMcp
         version: '1.0.0',
         website_url: Tools::Base.frontend_url,
         instructions: INSTRUCTIONS,
-        # The gem advertises prompts, resources, and logging too by default.
-        capabilities: { tools: {} },
+        # The gem advertises prompts and logging too by default. `resources`
+        # and the MCP Apps extension are only for the interactive views.
+        capabilities: { tools: {}, resources: {}, extensions: MCP::Apps.capability },
         tools: TOOLS,
+        resources: RESOURCES,
         server_context: { user: user }
       )
     end

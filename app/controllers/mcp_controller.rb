@@ -10,6 +10,10 @@
 # with a single JSON response, so no session or stream outlives the request.
 # The tools are in app/mcp/vglist_mcp/tools.
 class McpController < ApplicationController
+  # Cover URLs from the local disk service (in development and tests) are
+  # built from the request's host.
+  include ActiveStorage::SetCurrent
+
   skip_before_action :flag_rejected_token
   before_action :authenticate_mcp_client!
 

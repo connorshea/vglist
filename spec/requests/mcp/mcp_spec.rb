@@ -74,12 +74,16 @@ RSpec.describe 'MCP server', type: :request do
   it 'initializes and lists exactly the library tools', :aggregate_failures do
     result = mcp('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })['result']
     expect(result['serverInfo']['name']).to eq('vglist')
-    expect(result['capabilities']).to eq('tools' => {})
+    expect(result['capabilities']).to eq(
+      'tools' => {},
+      'resources' => {},
+      'extensions' => { 'io.modelcontextprotocol/ui' => { 'mimeTypes' => ['text/html;profile=mcp-app'] } }
+    )
     expect(result['instructions']).to include('Only pass values the user explicitly gave you')
 
     tools = mcp('tools/list')['result']['tools']
     expect(tools.pluck('name')).to contain_exactly(
-      'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library',
+      'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library', 'show_my_library',
       'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
     )
   end
@@ -255,6 +259,17 @@ RSpec.describe 'MCP server', type: :request do
       expect(result).to include('added_at' => entry.created_at.iso8601, 'updated_at' => entry.reload.updated_at.iso8601)
     end
 
+    it "returns each game's cover, or null when it has none", :aggregate_failures do
+      with_cover = create(:game_purchase, user: admin, game: create(:game_with_cover, name: 'A'))
+      with_cover.game.cover.blob.update!(metadata: { 'width' => 600, 'height' => 900, 'analyzed' => true })
+      create(:game_purchase, user: admin, game: create(:game, name: 'B'))
+
+      entries = call_tool('get_my_library')['structuredContent']['entries']
+      expect(entries.first['game']['cover']).to include('width' => 600, 'height' => 900)
+      expect(entries.first['game']['cover']['url']).to start_with('http://www.example.com/rails/active_storage/')
+      expect(entries.second['game']['cover']).to be_nil
+    end
+
     it 'filters and paginates' do
       create_list(:game_purchase, 3, user: admin, completion_status: :completed)
       create(:game_purchase, user: admin, completion_status: :dropped)
@@ -293,6 +308,58 @@ RSpec.describe 'MCP server', type: :request do
       expect(call_tool('get_my_library', { completion_statuses: ['beaten'] })['isError']).to be(true)
       expect(call_tool('get_my_library', { completion_status: 'paused' })['isError']).to be(true)
       expect(call_tool('get_my_library', { completion_statuses: nil })['isError']).to be(true)
+    end
+  end
+
+  describe 'show_my_library' do
+    it 'links only itself to the library view', :aggregate_failures do
+      tools = mcp('tools/list')['result']['tools'].index_by { |tool| tool['name'] }
+      expect(tools['show_my_library']['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/library' }, 'ui/resourceUri' => 'ui://vglist/library')
+      expect(tools['show_my_library']['inputSchema']).to eq(tools['get_my_library']['inputSchema'])
+      expect(tools.except('show_my_library').values.pluck('_meta').compact).to eq([])
+    end
+
+    it 'returns the same text and structured content as get_my_library' do
+      create(:game_purchase, user: admin, rating: 80, completion_status: :completed)
+      create(:game_purchase, user: admin)
+
+      shown = call_tool('show_my_library', { sort: 'rating', limit: 1 })
+      expect(shown.slice('content', 'structuredContent', 'isError')).to eq(
+        call_tool('get_my_library', { sort: 'rating', limit: 1 }).slice('content', 'structuredContent', 'isError')
+      )
+    end
+  end
+
+  describe 'library view' do
+    it 'is listed as a resource' do
+      resources = mcp('resources/list')['result']['resources']
+      expect(resources).to contain_exactly(include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app'))
+    end
+
+    it 'serves the HTML with a CSP that allows only the image host', :aggregate_failures do
+      contents = mcp('resources/read', { uri: 'ui://vglist/library' })['result']['contents']
+      expect(contents.size).to eq(1)
+      expect(contents.first).to include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app')
+      expect(contents.first['text']).to start_with('<!DOCTYPE html>')
+      expect(contents.first['_meta']).to eq('ui' => { 'csp' => { 'resourceDomains' => ['http://www.example.com'] }, 'prefersBorder' => true })
+    end
+
+    it 'allows the R2 public host when covers are served from R2' do
+      require Rails.root.join('lib/active_storage/service/r2_service').to_s
+      service = instance_double(ActiveStorage::Service::R2Service, public_host: 'https://files.vglist.co')
+      allow(ActiveStorage::Blob).to receive(:service).and_return(service)
+
+      contents = mcp('resources/read', { uri: 'ui://vglist/library' })['result']['contents']
+      expect(contents.first.dig('_meta', 'ui', 'csp', 'resourceDomains')).to eq(['https://files.vglist.co'])
+    end
+
+    it 'needs a token' do
+      mcp('resources/read', { uri: 'ui://vglist/library' }, token: nil)
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'reports unknown resources as an error' do
+      expect(mcp('resources/read', { uri: 'ui://vglist/nope' })['error']['code']).to eq(-32_602)
     end
   end
 
@@ -636,7 +703,7 @@ RSpec.describe 'MCP server', type: :request do
 
       it 'lists the same tools as for anyone else' do
         expect(mcp('tools/list')['result']['tools'].pluck('name')).to contain_exactly(
-          'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library',
+          'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library', 'show_my_library',
           'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
         )
       end
@@ -644,6 +711,10 @@ RSpec.describe 'MCP server', type: :request do
       it "never reads another user's library", :aggregate_failures do
         library = call_tool('get_my_library')['structuredContent']
         expect(library['entries'].map { |entry| entry['game']['id'] }).to eq([own_entry.game_id])
+
+        shown = call_tool('show_my_library')
+        expect(shown['structuredContent']['entries'].map { |entry| entry['game']['id'] }).to eq([own_entry.game_id])
+        expect(shown.to_json).not_to include('their review')
 
         game = call_tool('get_game', { game_id: other_entry.game_id })
         expect(game['isError']).to be(false)
