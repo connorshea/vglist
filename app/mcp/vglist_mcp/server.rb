@@ -22,7 +22,9 @@ module VglistMcp
       `clear` (never send null), and only when the user asked to clear or
       remove that value.
       To show the user their library with covers, call show_my_library once,
-      after all edits are done, not after each one.
+      after all edits are done, not after each one. After adding or updating
+      games, call show_library_changes once with every game you added or
+      updated, so the user sees them; never call it after each edit.
       You can read the user's own reviews (get_game), but no tool can write,
       edit, or clear one. Removing a game also deletes its review, so mention
       the review before removing a game that has one.
@@ -36,6 +38,7 @@ module VglistMcp
       Tools::ListSeriesGames,
       Tools::GetMyLibrary,
       Tools::ShowMyLibrary,
+      Tools::ShowLibraryChanges,
       Tools::AddGameToLibrary,
       Tools::UpdateLibraryEntry,
       Tools::RemoveGameFromLibrary,
@@ -43,7 +46,7 @@ module VglistMcp
     ].freeze
 
     # MCP Apps views (ui:// resources) that tools link to.
-    RESOURCES = [Resources::LibraryView].freeze
+    RESOURCES = [Resources::LibraryView, Resources::LibraryChangesView].freeze
 
     def self.build(user:)
       MCP::Server.new(

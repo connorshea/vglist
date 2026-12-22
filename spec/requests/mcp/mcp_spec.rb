@@ -84,6 +84,7 @@ RSpec.describe 'MCP server', type: :request do
     tools = mcp('tools/list')['result']['tools']
     expect(tools.pluck('name')).to contain_exactly(
       'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library', 'show_my_library',
+      'show_library_changes',
       'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
     )
   end
@@ -312,11 +313,11 @@ RSpec.describe 'MCP server', type: :request do
   end
 
   describe 'show_my_library' do
-    it 'links only itself to the library view', :aggregate_failures do
+    it 'is the only tool linked to the library view', :aggregate_failures do
       tools = mcp('tools/list')['result']['tools'].index_by { |tool| tool['name'] }
       expect(tools['show_my_library']['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/library' }, 'ui/resourceUri' => 'ui://vglist/library')
       expect(tools['show_my_library']['inputSchema']).to eq(tools['get_my_library']['inputSchema'])
-      expect(tools.except('show_my_library').values.pluck('_meta').compact).to eq([])
+      expect(tools.except('show_my_library', 'show_library_changes').values.pluck('_meta').compact).to eq([])
     end
 
     it 'returns the same text and structured content as get_my_library' do
@@ -333,7 +334,10 @@ RSpec.describe 'MCP server', type: :request do
   describe 'library view' do
     it 'is listed as a resource' do
       resources = mcp('resources/list')['result']['resources']
-      expect(resources).to contain_exactly(include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app'))
+      expect(resources).to contain_exactly(
+        include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app'),
+        include('uri' => 'ui://vglist/library-changes', 'mimeType' => 'text/html;profile=mcp-app')
+      )
     end
 
     it 'serves the HTML with a CSP that allows only the image host', :aggregate_failures do
@@ -342,6 +346,12 @@ RSpec.describe 'MCP server', type: :request do
       expect(contents.first).to include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app')
       expect(contents.first['text']).to start_with('<!DOCTYPE html>')
       expect(contents.first['_meta']).to eq('ui' => { 'csp' => { 'resourceDomains' => ['http://www.example.com'] }, 'prefersBorder' => true })
+    end
+
+    it 'inlines the shared host bridge and styles', :aggregate_failures do
+      text = mcp('resources/read', { uri: 'ui://vglist/library' })['result']['contents'].first['text']
+      expect(text).to include('window.VglistView = {', '--status-in-progress:')
+      expect(text).not_to include('VGLIST_SHARED_JS */', 'VGLIST_SHARED_CSS */')
     end
 
     it 'allows the R2 public host when covers are served from R2' do
@@ -360,6 +370,59 @@ RSpec.describe 'MCP server', type: :request do
 
     it 'reports unknown resources as an error' do
       expect(mcp('resources/read', { uri: 'ui://vglist/nope' })['error']['code']).to eq(-32_602)
+    end
+  end
+
+  describe 'show_library_changes' do
+    it 'is linked to the library changes view and only reads', :aggregate_failures do
+      tool = mcp('tools/list')['result']['tools'].find { |candidate| candidate['name'] == 'show_library_changes' }
+      expect(tool['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/library-changes' }, 'ui/resourceUri' => 'ui://vglist/library-changes')
+      expect(tool['annotations']).to include('readOnlyHint' => true, 'destructiveHint' => false)
+    end
+
+    it 'returns the full entries in the order given, marked added or updated', :aggregate_failures do
+      platform = create(:platform)
+      added = create(:game_purchase, user: admin, completion_status: :in_progress, platforms: [platform], comments: 'secret review')
+      updated = create(:game_purchase, user: admin, rating: 70, replay_count: 2, start_date: '2026-01-02')
+      create(:game_purchase, user: admin)
+
+      result = call_tool('show_library_changes', { added_game_ids: [added.game_id], updated_game_ids: [updated.game_id] })
+      entries = result['structuredContent']['entries']
+
+      expect(result['isError']).to be_falsey
+      expect(entries.map { |entry| [entry['game']['id'], entry['change']] }).to eq([[added.game_id, 'added'], [updated.game_id, 'updated']])
+      expect(entries.first).to include('completion_status' => 'in_progress', 'platforms' => [{ 'id' => platform.id, 'name' => platform.name }], 'has_review' => true)
+      expect(entries.first).not_to have_key('review')
+      expect(entries.second).to include('rating' => 70, 'replay_count' => 2, 'start_date' => '2026-01-02')
+      expect(result['structuredContent']['not_in_library']).to eq([])
+      expect(result.to_json).not_to include('secret review')
+    end
+
+    it 'counts a game that was both added and updated as added' do
+      entry = create(:game_purchase, user: admin)
+      result = call_tool('show_library_changes', { added_game_ids: [entry.game_id], updated_game_ids: [entry.game_id] })
+      expect(result['structuredContent']['entries'].pluck('change')).to eq(['added'])
+    end
+
+    it "never shows another user's entries, listing those games as not in the library", :aggregate_failures do
+      theirs = create(:game_purchase, user: create(:user), rating: 10)
+      result = call_tool('show_library_changes', { updated_game_ids: [theirs.game_id, 0] })
+      expect(result['structuredContent']).to eq('entries' => [], 'not_in_library' => [theirs.game_id, 0])
+    end
+
+    it 'needs at least one game and at most 50', :aggregate_failures do
+      expect(call_tool('show_library_changes', {})['isError']).to be(true)
+      expect(call_tool('show_library_changes', { added_game_ids: [], updated_game_ids: [] })['isError']).to be(true)
+      expect(call_tool('show_library_changes', { added_game_ids: (1..30).to_a, updated_game_ids: (31..51).to_a })['isError']).to be(true)
+      expect(call_tool('show_library_changes', { added_game_ids: (1..51).to_a })['isError']).to be(true)
+    end
+
+    it 'serves its view with the shared bridge inlined', :aggregate_failures do
+      contents = mcp('resources/read', { uri: 'ui://vglist/library-changes' })['result']['contents'].first
+      expect(contents).to include('uri' => 'ui://vglist/library-changes', 'mimeType' => 'text/html;profile=mcp-app')
+      expect(contents['_meta']).to eq('ui' => { 'csp' => { 'resourceDomains' => ['http://www.example.com'] }, 'prefersBorder' => true })
+      expect(contents['text']).to include('window.VglistView = {', 'show_library_changes')
+      expect(contents['text']).not_to include('VGLIST_SHARED_JS */', 'VGLIST_SHARED_CSS */')
     end
   end
 
@@ -704,6 +767,7 @@ RSpec.describe 'MCP server', type: :request do
       it 'lists the same tools as for anyone else' do
         expect(mcp('tools/list')['result']['tools'].pluck('name')).to contain_exactly(
           'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library', 'show_my_library',
+      'show_library_changes',
           'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
         )
       end
