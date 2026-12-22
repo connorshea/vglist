@@ -163,6 +163,45 @@ RSpec.describe SteamImportService, type: :service do
     end
   end
 
+  describe "when another import for the same user is running" do
+    let(:user) { create(:user, :external_account) }
+
+    # The lock is per database session, so hold it from a separate session,
+    # as a concurrent request would. Not from the pool: transactional tests
+    # pin every checkout to the test's own connection.
+    def with_lock_held_elsewhere(user_id)
+      config = ActiveRecord::Base.connection_db_config.configuration_hash
+      other_session = PG.connect(
+        host: config[:host], port: config[:port], dbname: config[:database],
+        user: config[:username], password: config[:password]
+      )
+      other_session.exec_params('SELECT pg_advisory_lock($1, $2)', [SteamImportService::LOCK_KEY, user_id])
+      yield
+    ensure
+      other_session&.close
+    end
+
+    it "raises AlreadyRunningError without calling Steam", :aggregate_failures do
+      with_lock_held_elsewhere(user.id) do
+        expect { SteamImportService.new(user: user).call }.to raise_error(SteamImportService::AlreadyRunningError)
+      end
+      expect(a_request(:get, /api\.steampowered\.com/)).not_to have_been_made
+    end
+
+    it "doesn't block imports for other users" do
+      with_lock_held_elsewhere(user.id + 1) do
+        expect { SteamImportService.new(user: user).call }.not_to raise_error
+      end
+    end
+
+    it "releases the lock when the import finishes or fails" do
+      stub_request(:get, /api\.steampowered\.com/).to_return(status: 500)
+
+      expect { SteamImportService.new(user: user).call }.to raise_error(SteamImportService::Error, 'Steam API Request failed.')
+      expect(ActiveRecord::Base.connection.select_value("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")).to eq(0)
+    end
+  end
+
   describe "when the Steam API times out" do
     let(:user) { create(:user, :external_account) }
 

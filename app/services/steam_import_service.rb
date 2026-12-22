@@ -17,9 +17,26 @@ class SteamImportService
 
   class NoGamesError < Error; end
 
+  # Another import for the same user hasn't finished yet.
+  class AlreadyRunningError < Error; end
+
+  # The first key of the Postgres advisory lock that stops two imports for the
+  # same user from running at once (the second key is the user's ID).
+  LOCK_KEY = 5_173
+
   def call
     raise Error, 'No Steam account.' if steam_account.nil?
 
+    # A big first import can take a minute or more, long enough for a client
+    # to give up and retry. Without the lock, each retry would tie up another
+    # Puma thread repeating the same work, and fail on the unique index when
+    # both try to add the same game.
+    with_import_lock { import }
+  end
+
+  private
+
+  def import
     uri = URI(steam_api_url)
     begin
       # The import runs synchronously inside a GraphQL request, so don't let a
@@ -155,5 +172,22 @@ class SteamImportService
 
   def steam_account_id
     steam_account[:steam_id]
+  end
+
+  # Runs the block while holding a session-level advisory lock for this user,
+  # or raises AlreadyRunningError when another import holds it. The lock is
+  # released as soon as the block finishes, and Postgres drops it if the
+  # connection dies.
+  def with_import_lock
+    ActiveRecord::Base.connection_pool.with_connection do |connection|
+      lock_args = "#{LOCK_KEY}, #{Integer(user.id)}"
+      raise AlreadyRunningError unless connection.select_value("SELECT pg_try_advisory_lock(#{lock_args})")
+
+      begin
+        yield
+      ensure
+        connection.select_value("SELECT pg_advisory_unlock(#{lock_args})")
+      end
+    end
   end
 end
