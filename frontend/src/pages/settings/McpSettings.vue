@@ -4,7 +4,7 @@
       <h2 id="mcp-connect-heading" class="set-card-title">Connect Claude</h2>
       <p class="set-card-desc">
         Let Claude search vglist and manage your library for you, e.g. "add Hollow Knight to my library as completed, 40
-        hours". It can only see and change your own library, and it never writes reviews. Admins only for now.
+        hours". It can only see and change your own library, and it never writes reviews.
       </p>
 
       <div class="set-field mcp-url-field">
