@@ -263,9 +263,17 @@ onBeforeUnmount(() => clearTimeout(copyResetTimer));
   }
 
   .mcp-example-head {
+    position: relative;
     flex-direction: row;
     align-items: center;
     gap: 12px;
+  }
+
+  /* Stretch the toggle over the whole row, so tapping the icon opens it too. */
+  .mcp-example-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
 
   .mcp-example-icon {
