@@ -345,8 +345,8 @@ RSpec.describe "Rack::Attack throttling", type: :request do
       post '/mcp', params: { jsonrpc: '2.0', id: 1, method: 'ping' }.to_json, headers: headers
     end
 
-    it "limits each access token to 60 requests a minute", :aggregate_failures do
-      60.times { |i| mcp_from("10.14.0.#{i}", token: 'vgla_one') }
+    it "limits each access token to 80 requests a minute", :aggregate_failures do
+      80.times { |i| mcp_from("10.14.0.#{i}", token: 'vgla_one') }
       expect(response).to have_http_status(:unauthorized)
 
       mcp_from('10.14.1.1', token: 'vgla_one')
