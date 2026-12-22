@@ -113,6 +113,16 @@ declare module "vue-router" {
         Record<never, never>,
         "settings"
       >;
+      settingsMcp: RouteRecordInfo<
+        "settingsMcp",
+        "/settings/mcp",
+        Record<never, never>,
+        Record<never, never>,
+        "settings"
+      >;
+
+      // OAuth consent page for the MCP server
+      oauthAuthorize: RouteRecordInfo<"oauthAuthorize", "/oauth/authorize", Record<never, never>, Record<never, never>>;
 
       // Admin
       admin: RouteRecordInfo<"admin", "/admin", Record<never, never>, Record<never, never>>;

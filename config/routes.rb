@@ -41,6 +41,14 @@ Rails.application.routes.draw do
   post "/graphql", to: "graphql#execute"
   get "/graphql", to: "graphql#execute"
 
+  # MCP server for claude.ai (admin-only for now), and the OAuth endpoints
+  # Claude uses to connect to it. See McpController and McpOauth. The
+  # consent page is the SPA's /oauth/authorize route.
+  get '/.well-known/oauth-protected-resource(/mcp)', to: 'mcp_oauth#protected_resource', format: false
+  get '/.well-known/oauth-authorization-server', to: 'mcp_oauth#authorization_server', format: false
+  post '/oauth/token', to: 'mcp_oauth#token', format: false
+  match '/mcp', to: 'mcp#handle', via: [:get, :post, :delete], format: false
+
   # Link-preview HTML (Open Graph tags + Discord component embed) for game
   # pages. frontend/Caddyfile proxies link-preview crawlers here.
   get '/embeds/games/:id', to: 'embeds#game', constraints: { id: /\d+/ }, format: false

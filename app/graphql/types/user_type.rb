@@ -41,6 +41,7 @@ module Types
     field :hide_days_played, Boolean, null: false, description: "Whether to hide the 'Days Played' value on the this user's profile."
     field :steam_profile_url, String, null: true, description: "URL of the Steam profile connected to this user's account. Only visible to the user themselves, `null` for anyone else or when no Steam account is connected."
     field :passkeys, [PasskeyType], null: true, description: "Passkeys this user can sign in with, newest first. Only visible to the user themselves, `null` for anyone else."
+    field :mcp_connected_apps, [McpConnectedAppType], null: true, description: "MCP clients (e.g. claude.ai) connected to this user's account, newest first. Only visible to the user themselves, `null` for anyone else."
 
     def activity
       return [] unless user_visible?
@@ -159,6 +160,13 @@ module Types
       return nil unless @context[:current_user]&.id == @object.id
 
       @object.webauthn_credentials.order(created_at: :desc, id: :desc)
+    end
+
+    # Only the user themselves can see (and disconnect) their MCP clients.
+    def mcp_connected_apps
+      return nil unless @context[:current_user]&.id == @object.id
+
+      @object.mcp_grants.connected.order(created_at: :desc, id: :desc)
     end
 
     private

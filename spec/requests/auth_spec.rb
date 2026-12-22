@@ -275,6 +275,15 @@ RSpec.describe "Api::Auth", type: :request do
       expect(json['message']).to eq("Signed out successfully.")
     end
 
+    it "keeps MCP clients connected" do
+      create(:mcp_grant, user: user)
+      token = JwtService.encode(user)
+
+      expect do
+        delete api_auth_sign_out_path, headers: { 'Authorization': "Bearer #{token}" }
+      end.not_to(change { user.mcp_grants.count })
+    end
+
     it "invalidates the token for subsequent requests" do
       token = JwtService.encode(user)
       delete api_auth_sign_out_path, headers: { 'Authorization': "Bearer #{token}" }

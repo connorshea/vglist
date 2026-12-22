@@ -1,0 +1,50 @@
+# frozen_string_literal: true
+
+module VglistMcp
+  module Tools
+    class GetMyLibrary < Base
+      MAX_LIMIT = 50
+      SORTS = {
+        'name' => :by_game_name,
+        'rating' => :highest_rating,
+        'hours_played' => :most_hours_played,
+        'recently_added' => nil
+      }.freeze
+
+      tool_name 'get_my_library'
+      title 'Get my library'
+      description 'List games in your own vglist library, with completion status, rating, hours played, dates, platforms, and stores. Filter by name, status, or platform. Paginated: pass next_offset back as offset to get the next page.'
+      input_schema(
+        properties: {
+          search: { type: 'string', maxLength: 200, description: 'Only games whose name contains this.' },
+          completion_status: { type: 'string', enum: COMPLETION_STATUSES, description: 'Only games with this completion status.' },
+          platform_id: { type: 'integer', description: 'Only games owned on this platform, from list_platforms_and_stores.' },
+          sort: { type: 'string', enum: SORTS.keys, description: 'Sort order. Defaults to name.' },
+          limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT, description: "Entries per page. Defaults to #{MAX_LIMIT}." },
+          offset: { type: 'integer', minimum: 0, maximum: MAX_INTEGER, description: 'How many entries to skip, for pagination.' }
+        },
+        additionalProperties: false
+      )
+      annotations(read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
+
+      def self.call(server_context:, search: nil, completion_status: nil, platform_id: nil, sort: 'name', limit: MAX_LIMIT, offset: 0)
+        entries = current_user(server_context).game_purchases
+        entries = entries.with_game_name_matching(search.strip) if search.present?
+        entries = entries.where(completion_status: completion_status) if completion_status
+        entries = entries.on_any_platform([platform_id]) if platform_id
+        total_count = entries.count
+
+        scope = SORTS.fetch(sort)
+        entries = scope ? entries.public_send(scope) : entries.order(created_at: :desc, id: :desc)
+        page = entries.includes(:game, :platforms, :stores).offset(offset).limit(limit).to_a
+        next_offset = offset + page.size
+
+        success(
+          total_count: total_count,
+          entries: page.map { |entry| library_entry(entry) },
+          next_offset: next_offset < total_count ? next_offset : nil
+        )
+      end
+    end
+  end
+end

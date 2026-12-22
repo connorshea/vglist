@@ -969,6 +969,49 @@ CREATE VIEW public.grouped_unmatched_games AS
 
 
 --
+-- Name: mcp_grants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mcp_grants (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    client_id character varying NOT NULL,
+    scope character varying NOT NULL,
+    redirect_uri character varying NOT NULL,
+    authorization_code_digest character varying,
+    code_challenge character varying,
+    code_expires_at timestamp(6) without time zone,
+    access_token_digest character varying,
+    access_token_expires_at timestamp(6) without time zone,
+    refresh_token_digest character varying,
+    refresh_token_family_digest character varying,
+    refresh_token_expires_at timestamp(6) without time zone,
+    last_used_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: mcp_grants_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.mcp_grants_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: mcp_grants_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.mcp_grants_id_seq OWNED BY public.mcp_grants.id;
+
+
+--
 -- Name: new_events; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -1714,6 +1757,13 @@ ALTER TABLE ONLY public.genres ALTER COLUMN id SET DEFAULT nextval('public.genre
 
 
 --
+-- Name: mcp_grants id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mcp_grants ALTER COLUMN id SET DEFAULT nextval('public.mcp_grants_id_seq'::regclass);
+
+
+--
 -- Name: pg_search_documents id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2032,6 +2082,14 @@ ALTER TABLE ONLY public.genre_versions
 
 ALTER TABLE ONLY public.genres
     ADD CONSTRAINT genres_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: mcp_grants mcp_grants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mcp_grants
+    ADD CONSTRAINT mcp_grants_pkey PRIMARY KEY (id);
 
 
 --
@@ -2702,6 +2760,41 @@ CREATE UNIQUE INDEX index_genres_on_wikidata_id ON public.genres USING btree (wi
 
 
 --
+-- Name: index_mcp_grants_on_access_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_mcp_grants_on_access_token_digest ON public.mcp_grants USING btree (access_token_digest);
+
+
+--
+-- Name: index_mcp_grants_on_authorization_code_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_mcp_grants_on_authorization_code_digest ON public.mcp_grants USING btree (authorization_code_digest);
+
+
+--
+-- Name: index_mcp_grants_on_refresh_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_mcp_grants_on_refresh_token_digest ON public.mcp_grants USING btree (refresh_token_digest);
+
+
+--
+-- Name: index_mcp_grants_on_refresh_token_family_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_mcp_grants_on_refresh_token_family_digest ON public.mcp_grants USING btree (refresh_token_family_digest);
+
+
+--
+-- Name: index_mcp_grants_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_mcp_grants_on_user_id ON public.mcp_grants USING btree (user_id);
+
+
+--
 -- Name: index_pg_search_documents_on_content_trigram; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3180,6 +3273,14 @@ ALTER TABLE ONLY public.game_purchases
 
 
 --
+-- Name: mcp_grants fk_rails_e0f88391ef; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mcp_grants
+    ADD CONSTRAINT fk_rails_e0f88391ef FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: game_genres fk_rails_e760a0ff73; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3210,6 +3311,7 @@ ALTER TABLE ONLY public.game_engines
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261221235000'),
 ('20261204223000'),
 ('20261127051000'),
 ('20261127050000'),

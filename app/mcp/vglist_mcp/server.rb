@@ -1,0 +1,46 @@
+# frozen_string_literal: true
+
+module VglistMcp
+  # Builds the MCP server for one request. McpController authenticates the
+  # request first, so every tool runs as `user`, who is always signed in.
+  module Server
+    NAME = 'vglist'
+
+    INSTRUCTIONS = <<~TEXT.squish
+      vglist is a site for tracking your video game library. These tools search
+      vglist's game catalog and read or change the signed-in user's own library.
+      They can't see other users.
+      Only pass values the user explicitly gave you. Never guess or fill in a
+      rating, completion status, hours played, dates, platforms, or stores on
+      your own: leave out anything the user didn't state. Ratings are out of 100,
+      so convert other scales (e.g. 4/5 is 80) only when the user gives a score.
+      Before adding a game, use search_games to find its ID, and confirm with the
+      user when more than one game could match. Use list_platforms_and_stores to
+      turn platform and store names into IDs.
+    TEXT
+
+    TOOLS = [
+      Tools::SearchGames,
+      Tools::GetGame,
+      Tools::ListPlatformsAndStores,
+      Tools::GetMyLibrary,
+      Tools::AddGameToLibrary,
+      Tools::UpdateLibraryEntry,
+      Tools::RemoveGameFromLibrary
+    ].freeze
+
+    def self.build(user:)
+      MCP::Server.new(
+        name: NAME,
+        title: 'vglist',
+        version: '1.0.0',
+        website_url: Tools::Base.frontend_url,
+        instructions: INSTRUCTIONS,
+        # The gem advertises prompts, resources, and logging too by default.
+        capabilities: { tools: {} },
+        tools: TOOLS,
+        server_context: { user: user }
+      )
+    end
+  end
+end

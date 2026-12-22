@@ -110,5 +110,15 @@ RSpec.describe JwtService do
       new_token = described_class.encode(user.reload)
       expect(described_class.decode_and_verify(new_token)).to eq(user)
     end
+
+    it 'deletes the user MCP grants' do
+      create(:mcp_grant, user: user)
+      expect { described_class.revoke_all!(user) }.to change { user.mcp_grants.count }.from(1).to(0)
+    end
+
+    it 'keeps the user MCP grants with mcp: false' do
+      create(:mcp_grant, user: user)
+      expect { described_class.revoke_all!(user, mcp: false) }.not_to(change { user.mcp_grants.count })
+    end
   end
 end

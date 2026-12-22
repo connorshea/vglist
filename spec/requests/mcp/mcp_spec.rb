@@ -1,0 +1,354 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'MCP server', type: :request do
+  let(:admin) { create(:confirmed_admin) }
+  let(:access_token) { create(:mcp_grant, user: admin).issue_tokens![:access_token] }
+
+  def mcp(method, params = nil, token: access_token)
+    headers = {
+      'Content-Type' => 'application/json',
+      'Accept' => 'application/json, text/event-stream',
+      'MCP-Protocol-Version' => '2025-11-25'
+    }
+    headers['Authorization'] = "Bearer #{token}" if token
+    post '/mcp', params: { jsonrpc: '2.0', id: 1, method: method, params: params }.compact.to_json, headers: headers
+    response.parsed_body
+  end
+
+  def call_tool(name, arguments = {})
+    mcp('tools/call', { name: name, arguments: arguments })['result']
+  end
+
+  describe 'authentication' do
+    it 'rejects requests without a token before any MCP handling' do
+      mcp('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } }, token: nil)
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.headers['WWW-Authenticate']).to eq(
+        'Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp", scope="library"'
+      )
+    end
+
+    it 'rejects invalid and expired tokens' do
+      mcp('tools/list', token: 'vgla_nope')
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.headers['WWW-Authenticate']).to include('error="invalid_token"')
+
+      token = access_token
+      McpGrant.last.update!(access_token_expires_at: 1.second.ago)
+      mcp('tools/list', token: token)
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "doesn't accept the SPA's JWTs" do
+      mcp('tools/list', token: JwtService.encode(admin))
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'rejects users who are no longer admins' do
+      token = access_token
+      admin.update!(role: :member)
+      mcp('tools/list', token: token)
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'rejects banned users' do
+      token = access_token
+      admin.update!(banned: true)
+      mcp('tools/list', token: token)
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it "doesn't accept MCP tokens on GraphQL" do
+      post graphql_path,
+        params: { query: '{ currentUser { id } }' }.to_json,
+        headers: { 'Content-Type' => 'application/json', 'Authorization' => "Bearer #{access_token}" }
+      expect(response.parsed_body.dig('data', 'currentUser')).to be_nil
+    end
+  end
+
+  it 'initializes and lists exactly the library tools', :aggregate_failures do
+    result = mcp('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })['result']
+    expect(result['serverInfo']['name']).to eq('vglist')
+    expect(result['capabilities']).to eq('tools' => {})
+    expect(result['instructions']).to include('Only pass values the user explicitly gave you')
+
+    tools = mcp('tools/list')['result']['tools']
+    expect(tools.pluck('name')).to contain_exactly(
+      'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
+      'add_game_to_library', 'update_library_entry', 'remove_game_from_library'
+    )
+  end
+
+  it 'marks the tools that overwrite or delete data as destructive, so assistants can ask first' do
+    tools = mcp('tools/list')['result']['tools']
+    expect(tools.select { |tool| tool.dig('annotations', 'destructiveHint') }.pluck('name')).to contain_exactly(
+      'update_library_entry', 'remove_game_from_library'
+    )
+  end
+
+  it 'never exposes the review field in any tool schema' do
+    tools = mcp('tools/list')['result']['tools']
+    expect(tools.to_json).not_to include('comments')
+  end
+
+  describe 'search_games' do
+    it 'finds games and says which are in my library' do
+      owned = create(:game, name: 'Hollow Knight')
+      create(:game, name: 'Hollow Knight: Silksong')
+      create(:game_purchase, user: admin, game: owned)
+
+      games = call_tool('search_games', { query: 'hollow knight' })['structuredContent']['games']
+      expect(games.pluck('name')).to include('Hollow Knight', 'Hollow Knight: Silksong')
+      expect(games.find { |game| game['id'] == owned.id }['in_my_library']).to be(true)
+    end
+
+    it 'filters by platform and release year', :aggregate_failures do
+      switch = create(:platform, name: 'Nintendo Switch')
+      on_switch = create(:game, name: 'Hollow Knight', release_date: Date.new(2018, 6, 12), platforms: [switch])
+      create(:game, name: 'Hollow Knight: Silksong', release_date: Date.new(2025, 9, 4))
+
+      by_platform = call_tool('search_games', { query: 'hollow knight', platform_id: switch.id })['structuredContent']['games']
+      expect(by_platform.pluck('id')).to eq([on_switch.id])
+
+      by_year = call_tool('search_games', { query: 'hollow knight', release_year: 2025 })['structuredContent']['games']
+      expect(by_year.pluck('name')).to eq(['Hollow Knight: Silksong'])
+
+      expect(call_tool('search_games', { query: 'hollow knight', platform_id: switch.id, release_year: 2025 })['structuredContent']['games']).to eq([])
+      expect(call_tool('search_games', { query: 'hollow knight', platform_id: 0 })['isError']).to be(true)
+    end
+  end
+
+  describe 'get_game' do
+    it 'returns details and my entry, without the review' do
+      game = create(:game, name: 'Celeste')
+      create(:game_purchase, user: admin, game: game, rating: 95, comments: 'secret review')
+
+      result = call_tool('get_game', { game_id: game.id })
+      expect(result['structuredContent']).to include('name' => 'Celeste', 'url' => "http://localhost:5173/games/#{game.id}")
+      expect(result['structuredContent']['my_library_entry']['rating']).to eq(95)
+      expect(result.to_json).not_to include('secret review')
+    end
+
+    it 'reports a missing game as a tool error' do
+      expect(call_tool('get_game', { game_id: 0 })).to include('isError' => true)
+    end
+  end
+
+  describe 'list_platforms_and_stores' do
+    it 'finds platforms and stores by name' do
+      create(:platform, name: 'Nintendo Switch')
+      create(:store, name: 'Steam')
+
+      result = call_tool('list_platforms_and_stores', { query: 'switch' })['structuredContent']
+      expect(result['platforms'].pluck('name')).to eq(['Nintendo Switch'])
+      expect(result['stores']).to eq([])
+    end
+  end
+
+  describe 'get_my_library' do
+    it "lists only the current user's library, without reviews" do
+      mine = create(:game_purchase, user: admin, comments: 'my review', completion_status: :completed)
+      create(:game_purchase, user: create(:user))
+
+      result = call_tool('get_my_library')
+      expect(result['structuredContent']['total_count']).to eq(1)
+      expect(result['structuredContent']['entries'].first['game']['id']).to eq(mine.game_id)
+      expect(result.to_json).not_to include('my review')
+    end
+
+    it 'filters and paginates' do
+      create_list(:game_purchase, 3, user: admin, completion_status: :completed)
+      create(:game_purchase, user: admin, completion_status: :dropped)
+
+      page = call_tool('get_my_library', { completion_status: 'completed', limit: 2 })['structuredContent']
+      expect(page).to include('total_count' => 3, 'next_offset' => 2)
+
+      page = call_tool('get_my_library', { completion_status: 'completed', limit: 2, offset: 2 })['structuredContent']
+      expect(page['entries'].size).to eq(1)
+      expect(page['next_offset']).to be_nil
+    end
+  end
+
+  describe 'add_game_to_library' do
+    let(:game) { create(:game) }
+    let(:platform) { create(:platform) }
+
+    it 'adds only the given fields' do
+      result = call_tool('add_game_to_library', { game_id: game.id, rating: 80, platform_ids: [platform.id] })
+
+      expect(result['isError']).to be(false)
+      entry = admin.game_purchases.find_by(game: game)
+      expect(entry).to have_attributes(rating: 80, completion_status: nil, hours_played: nil, comments: '')
+      expect(entry.platforms).to eq([platform])
+    end
+
+    it 'refuses to set the review' do
+      result = call_tool('add_game_to_library', { game_id: game.id, comments: 'Great game' })
+
+      expect(result['isError']).to be(true)
+      expect(admin.game_purchases.count).to eq(0)
+    end
+
+    it 'rejects games already in the library, bad IDs, and invalid values' do
+      create(:game_purchase, user: admin, game: game)
+      expect(call_tool('add_game_to_library', { game_id: game.id })['isError']).to be(true)
+
+      other = create(:game)
+      expect(call_tool('add_game_to_library', { game_id: other.id, platform_ids: [0] })['isError']).to be(true)
+      expect(call_tool('add_game_to_library', { game_id: other.id, rating: 101 })['isError']).to be(true)
+    end
+
+    it 'rejects a start date after the completion date' do
+      result = call_tool('add_game_to_library', { game_id: game.id, start_date: '2026-02-01', completion_date: '2026-01-01' })
+      expect(result['content'].first['text']).to include("can't be after completion date")
+    end
+  end
+
+  describe 'update_library_entry' do
+    let(:platform) { create(:platform) }
+    let!(:entry) do
+      create(:game_purchase, user: admin, rating: 70, hours_played: 10, comments: 'keep me', platforms: [platform])
+    end
+
+    it 'only changes the given fields' do
+      result = call_tool('update_library_entry', { game_id: entry.game_id, completion_status: 'completed' })
+
+      expect(result['isError']).to be(false)
+      expect(entry.reload).to have_attributes(completion_status: 'completed', rating: 70, hours_played: 10, comments: 'keep me')
+      expect(entry.platforms).to eq([platform])
+    end
+
+    it "rejects partial dates instead of making up the day the user didn't give", :aggregate_failures do
+      ['2026-07', '--07-04', '2026-W27-6', '2026-02-30'].each do |date|
+        result = call_tool('update_library_entry', { game_id: entry.game_id, completion_date: date })
+        expect(result['isError']).to be(true)
+        expect(result['content'].first['text']).to include('must be a full date')
+      end
+      expect(entry.reload.completion_date).to be_nil
+
+      call_tool('update_library_entry', { game_id: entry.game_id, completion_date: '2026-07-04' })
+      expect(entry.reload.completion_date).to eq(Date.new(2026, 7, 4))
+    end
+
+    it 'refuses to set the review' do
+      result = call_tool('update_library_entry', { game_id: entry.game_id, comments: 'changed' })
+
+      expect(result['isError']).to be(true)
+      expect(entry.reload.comments).to eq('keep me')
+    end
+
+    it "can't change another user's entry" do
+      other = create(:game_purchase, user: create(:user), rating: 10)
+      result = call_tool('update_library_entry', { game_id: other.game_id, rating: 90 })
+
+      expect(result['isError']).to be(true)
+      expect(other.reload.rating).to eq(10)
+    end
+  end
+
+  it 'rejects numbers too big for the database as tool errors', :aggregate_failures do
+    entry = create(:game_purchase, user: admin)
+
+    expect(call_tool('update_library_entry', { game_id: entry.game_id, replay_count: 3_000_000_000 })).to include('isError' => true)
+    expect(call_tool('get_my_library', { offset: 10**20 })).to include('isError' => true)
+  end
+
+  describe 'remove_game_from_library' do
+    it 'removes an entry from my library' do
+      entry = create(:game_purchase, user: admin)
+      result = call_tool('remove_game_from_library', { game_id: entry.game_id })
+
+      expect(result['isError']).to be(false)
+      expect(GamePurchase.exists?(entry.id)).to be(false)
+    end
+
+    it "can't remove another user's entry" do
+      other = create(:game_purchase, user: create(:user))
+      result = call_tool('remove_game_from_library', { game_id: other.game_id })
+
+      expect(result['isError']).to be(true)
+      expect(GamePurchase.exists?(other.id)).to be(true)
+    end
+  end
+
+  # Admins and moderators get no extra powers through MCP: every tool works on
+  # the signed-in user's own library, exactly as it would for a member. The
+  # moderator and member cases stub McpPolicy so these keep holding once the
+  # server opens up beyond admins.
+  describe 'acting only as a member' do
+    shared_examples 'a member-level MCP user' do
+      let(:access_token) { create(:mcp_grant, user: user).issue_tokens![:access_token] }
+      let(:other_user) { create(:confirmed_user) }
+      let!(:other_entry) do
+        create(:game_purchase, user: other_user, rating: 10, hours_played: 5, completion_status: :dropped, comments: 'their review')
+      end
+      let!(:own_entry) { create(:game_purchase, user: user) }
+
+      it 'lists the same tools as for anyone else' do
+        expect(mcp('tools/list')['result']['tools'].pluck('name')).to contain_exactly(
+          'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
+          'add_game_to_library', 'update_library_entry', 'remove_game_from_library'
+        )
+      end
+
+      it "never reads another user's library", :aggregate_failures do
+        library = call_tool('get_my_library')['structuredContent']
+        expect(library['entries'].map { |entry| entry['game']['id'] }).to eq([own_entry.game_id])
+
+        game = call_tool('get_game', { game_id: other_entry.game_id })
+        expect(game['isError']).to be(false)
+        expect(game.to_json).not_to include('their review')
+        expect(game['structuredContent']['my_library_entry']).to be_nil
+
+        search = call_tool('search_games', { query: other_entry.game.name })['structuredContent']['games']
+        expect(search.find { |result| result['id'] == other_entry.game_id }).to include('in_my_library' => false)
+      end
+
+      it "can't change or remove another user's entry", :aggregate_failures do
+        expect(call_tool('update_library_entry', { game_id: other_entry.game_id, rating: 90 })['isError']).to be(true)
+        expect(call_tool('remove_game_from_library', { game_id: other_entry.game_id })['isError']).to be(true)
+
+        expect(other_entry.reload).to have_attributes(rating: 10, hours_played: 5, completion_status: 'dropped', comments: 'their review')
+      end
+
+      it "adds a game to their own library without touching another user's entry", :aggregate_failures do
+        result = call_tool('add_game_to_library', { game_id: other_entry.game_id, rating: 90 })
+
+        expect(result['isError']).to be(false)
+        expect(user.game_purchases.find_by(game_id: other_entry.game_id).rating).to eq(90)
+        expect(other_entry.reload.rating).to eq(10)
+        expect(other_user.game_purchases.count).to eq(1)
+      end
+    end
+
+    context 'when signed in as an admin' do
+      let(:user) { admin }
+
+      it_behaves_like 'a member-level MCP user'
+    end
+
+    context 'when signed in as a moderator' do
+      let(:user) { create(:confirmed_moderator) }
+
+      before(:each) { allow(McpPolicy).to receive(:new).and_return(instance_double(McpPolicy, use?: true)) }
+
+      it_behaves_like 'a member-level MCP user'
+    end
+
+    context 'when signed in as a member' do
+      let(:user) { create(:confirmed_user) }
+
+      before(:each) { allow(McpPolicy).to receive(:new).and_return(instance_double(McpPolicy, use?: true)) }
+
+      it_behaves_like 'a member-level MCP user'
+    end
+  end
+
+  it 'records when the client was last used' do
+    mcp('tools/list')
+    expect(McpGrant.last.last_used_at).to be_present
+  end
+end

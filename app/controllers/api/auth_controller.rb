@@ -73,7 +73,7 @@ module Api
     def sign_out
       user = current_user
       if user
-        JwtService.revoke_all!(user)
+        JwtService.revoke_all!(user, mcp: false)
         render json: { message: "Signed out successfully." }
       else
         render json: { error: "Not authenticated." }, status: :unauthorized
