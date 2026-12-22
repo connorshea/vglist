@@ -155,13 +155,15 @@
       elements.message.hidden = true;
     }
 
-    elements.missing.hidden = missing.length === 0;
+    // With nothing shown, the message above already says none of them are in the library.
+    elements.missing.hidden = missing.length === 0 || entries.length === 0;
     elements.missing.textContent = missing.length === 1
       ? "1 game isn't in your library, so it isn't shown."
       : missing.length + " games aren't in your library, so they aren't shown.";
   }
 
   function heading(addedCount, updatedCount) {
+    if (addedCount === 0 && updatedCount === 0) return "Your vglist library";
     if (updatedCount === 0) {
       return addedCount === 1 ? "Added to your library" : "Added " + addedCount + " games to your library";
     }
