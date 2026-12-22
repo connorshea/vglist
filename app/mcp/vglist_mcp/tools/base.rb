@@ -36,12 +36,12 @@ module VglistMcp
         start_date: {
           type: 'string',
           format: 'date',
-          description: 'When the user started the game, as YYYY-MM-DD. Only set this when the user said it.'
+          description: 'When the user started the game, as YYYY-MM-DD. Only set this when the user gave the full date; never fill in a missing day or month.'
         },
         completion_date: {
           type: 'string',
           format: 'date',
-          description: 'When the user finished the game, as YYYY-MM-DD. Only set this when the user said it.'
+          description: 'When the user finished the game, as YYYY-MM-DD. Only set this when the user gave the full date; never fill in a missing day or month.'
         },
         platform_ids: {
           type: 'array',
@@ -124,7 +124,7 @@ module VglistMcp
             case key
             when :start_date, :completion_date
               date = parse_date(value)
-              return [nil, "#{key} must be a date in YYYY-MM-DD format."] if date.nil?
+              return [nil, "#{key} must be a full date in YYYY-MM-DD format."] if date.nil?
 
               attributes[key] = date
             when :platform_ids
@@ -144,8 +144,12 @@ module VglistMcp
           [attributes, nil]
         end
 
+        # Only full dates: Date.iso8601 also takes partial ones, and would
+        # turn "2026-07" into July 1st, a day the user never gave.
         def parse_date(value)
-          Date.iso8601(value.to_s)
+          return nil unless value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+
+          Date.iso8601(value)
         rescue Date::Error
           nil
         end

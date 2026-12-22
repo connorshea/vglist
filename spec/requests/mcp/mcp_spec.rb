@@ -220,6 +220,18 @@ RSpec.describe 'MCP server', type: :request do
       expect(entry.platforms).to eq([platform])
     end
 
+    it "rejects partial dates instead of making up the day the user didn't give", :aggregate_failures do
+      ['2026-07', '--07-04', '2026-W27-6', '2026-02-30'].each do |date|
+        result = call_tool('update_library_entry', { game_id: entry.game_id, completion_date: date })
+        expect(result['isError']).to be(true)
+        expect(result['content'].first['text']).to include('must be a full date')
+      end
+      expect(entry.reload.completion_date).to be_nil
+
+      call_tool('update_library_entry', { game_id: entry.game_id, completion_date: '2026-07-04' })
+      expect(entry.reload.completion_date).to eq(Date.new(2026, 7, 4))
+    end
+
     it 'refuses to set the review' do
       result = call_tool('update_library_entry', { game_id: entry.game_id, comments: 'changed' })
 
