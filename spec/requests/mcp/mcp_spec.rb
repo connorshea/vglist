@@ -336,6 +336,17 @@ RSpec.describe 'MCP server', type: :request do
         expect(call_tool('import_steam_library')).to include('isError' => true)
       end
 
+      it 'returns an error when another import is still running', :aggregate_failures do
+        service = instance_double(SteamImportService)
+        allow(service).to receive(:call).and_raise(SteamImportService::AlreadyRunningError)
+        allow(SteamImportService).to receive(:new).and_return(service)
+
+        result = call_tool('import_steam_library')
+
+        expect(result['isError']).to be(true)
+        expect(result['content'].first['text']).to include('already running')
+      end
+
       it 'returns an error when the Steam API fails' do
         stub_request(:get, /api\.steampowered\.com/).to_return(status: 500)
 
