@@ -23,6 +23,9 @@ module VglistMcp
         additionalProperties: false
       )
       annotations(read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: true)
+      # Chat apps that support MCP Apps show the result as a view with covers
+      # (Resources::SteamImportView). legacy: also the flat `ui/resourceUri` key.
+      meta MCP::Apps.tool_meta(resource_uri: Resources::SteamImportView::RESOURCE_URI, legacy: true)
 
       def self.call(server_context:, update_hours_played: true)
         user = current_user(server_context)

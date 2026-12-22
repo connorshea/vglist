@@ -316,7 +316,7 @@ RSpec.describe 'MCP server', type: :request do
       tools = mcp('tools/list')['result']['tools'].index_by { |tool| tool['name'] }
       expect(tools['show_my_library']['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/library' }, 'ui/resourceUri' => 'ui://vglist/library')
       expect(tools['show_my_library']['inputSchema']).to eq(tools['get_my_library']['inputSchema'])
-      expect(tools.except('show_my_library').values.pluck('_meta').compact).to eq([])
+      expect(tools.except('show_my_library', 'import_steam_library').values.pluck('_meta').compact).to eq([])
     end
 
     it 'returns the same text and structured content as get_my_library' do
@@ -333,7 +333,10 @@ RSpec.describe 'MCP server', type: :request do
   describe 'library view' do
     it 'is listed as a resource' do
       resources = mcp('resources/list')['result']['resources']
-      expect(resources).to contain_exactly(include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app'))
+      expect(resources).to contain_exactly(
+        include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app'),
+        include('uri' => 'ui://vglist/steam-import', 'mimeType' => 'text/html;profile=mcp-app')
+      )
     end
 
     it 'serves the HTML with a CSP that allows only the image host', :aggregate_failures do
@@ -366,6 +369,22 @@ RSpec.describe 'MCP server', type: :request do
 
     it 'reports unknown resources as an error' do
       expect(mcp('resources/read', { uri: 'ui://vglist/nope' })['error']['code']).to eq(-32_602)
+    end
+  end
+
+  describe 'Steam import view' do
+    it 'is linked from import_steam_library' do
+      tool = mcp('tools/list')['result']['tools'].find { |t| t['name'] == 'import_steam_library' }
+      expect(tool['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/steam-import' }, 'ui/resourceUri' => 'ui://vglist/steam-import')
+    end
+
+    it 'serves the HTML with the shared host bridge and the image host CSP', :aggregate_failures do
+      contents = mcp('resources/read', { uri: 'ui://vglist/steam-import' })['result']['contents']
+      expect(contents.size).to eq(1)
+      expect(contents.first).to include('uri' => 'ui://vglist/steam-import', 'mimeType' => 'text/html;profile=mcp-app')
+      expect(contents.first['text']).to start_with('<!DOCTYPE html>').and include('window.VglistView = {', '--status-in-progress:')
+      expect(contents.first['text']).not_to include('VGLIST_SHARED_JS */', 'VGLIST_SHARED_CSS */')
+      expect(contents.first.dig('_meta', 'ui', 'csp', 'resourceDomains')).to eq(['http://www.example.com'])
     end
   end
 

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steam import</title>
+<!--
+  The MCP Apps view for import_steam_library (ui://vglist/steam-import). The
+  chat app renders it in a sandboxed iframe and hands it the import's result:
+  the games added to the library (with covers), the games whose hours played
+  changed, and the Steam games that didn't match anything on vglist. It's
+  view-only and calls no tools, so it never starts another import. View
+  inlines the shared host bridge and styles at the VGLIST_SHARED markers.
+  Cover images are the only thing it loads, from the image host allowed in
+  the resource's CSP.
+-->
+<style>
+  /* VGLIST_SHARED_CSS */
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 12px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 0 0 16px;
+  }
+
+  .stat {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-muted);
+  }
+
+  .stat dt { font-size: 12px; color: var(--text-muted); }
+  .stat dd { margin: 0; font-size: 20px; font-weight: var(--font-weight-semibold, 600); }
+
+  section + section { margin-top: 18px; }
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: var(--font-text-sm-size, 14px);
+    font-weight: var(--font-weight-semibold, 600);
+  }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+
+  ul.games {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    gap: 14px 12px;
+  }
+
+  .name {
+    margin: 6px 0 2px;
+    font-weight: var(--font-weight-medium, 500);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .hours { font-size: 12px; color: var(--text-muted); }
+
+  ul.rows { display: flex; flex-direction: column; gap: 6px; }
+
+  ul.rows li {
+    display: grid;
+    grid-template-columns: 32px 1fr auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  ul.rows .cover { width: 32px; }
+  ul.rows .cover .initials { font-size: 11px; }
+  ul.rows .name { margin: 0; -webkit-line-clamp: 1; }
+
+  .change { font-size: 12px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .change strong { color: var(--text); font-weight: var(--font-weight-medium, 500); }
+
+  details summary {
+    cursor: pointer;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    list-style: none;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: "▸"; color: var(--text-muted); }
+  details[open] summary::before { content: "▾"; }
+  details summary h2 { display: inline; margin: 0; }
+
+  ul.names {
+    margin-top: 8px;
+    columns: 2 180px;
+    column-gap: 16px;
+  }
+  ul.names li { padding: 2px 0; break-inside: avoid; }
+
+  .hint { margin: 6px 0 0; font-size: 12px; }
+  .more { margin: 8px 0 0; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Steam import</h1>
+  </header>
+
+  <div id="message" class="message" role="status">Importing your Steam library… A first import can take a minute.</div>
+
+  <div id="results" hidden>
+    <dl class="stats">
+      <div class="stat"><dt>Added</dt><dd id="added-count"></dd></div>
+      <div class="stat"><dt>Updated</dt><dd id="updated-count"></dd></div>
+      <div class="stat"><dt>Not on vglist</dt><dd id="unmatched-count"></dd></div>
+    </dl>
+
+    <p id="nothing" class="message" hidden>Your library already matches Steam.</p>
+
+    <section id="added" aria-labelledby="added-heading" hidden>
+      <h2 id="added-heading">Added to your library</h2>
+      <ul class="games"></ul>
+      <p class="more muted" hidden></p>
+    </section>
+
+    <section id="updated" aria-labelledby="updated-heading" hidden>
+      <h2 id="updated-heading">Hours played updated</h2>
+      <ul class="rows"></ul>
+      <p class="more muted" hidden></p>
+    </section>
+
+    <section id="unmatched" hidden>
+      <details>
+        <summary><h2>Not on vglist</h2></summary>
+        <p class="hint muted">Steam games that didn't match a game on vglist.</p>
+        <ul class="names"></ul>
+        <p class="more muted" hidden></p>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script>
+/* VGLIST_SHARED_JS */
+</script>
+<script>
+(function () {
+  "use strict";
+
+  var view = window.VglistView;
+
+  var message = document.getElementById("message");
+  var results = document.getElementById("results");
+
+  function showMessage(text) {
+    message.textContent = text;
+    message.hidden = false;
+    results.hidden = true;
+  }
+
+  function showResult(result) {
+    var data = result && result.structuredContent;
+    if (!result || result.isError || !data || typeof data.added_count !== "number") {
+      showMessage(view.errorText(result) || "The import didn't finish.");
+      return;
+    }
+
+    document.getElementById("added-count").textContent = count(data.added_count);
+    document.getElementById("updated-count").textContent = count(data.updated_count);
+    document.getElementById("unmatched-count").textContent = count(data.unmatched_count);
+
+    var added = list(data.added_games);
+    var updated = list(data.updated_games);
+    var unmatched = list(data.unmatched_games);
+
+    fill("added", added.map(addedGame), data.added_count, "most-played");
+    fill("updated", updated.map(updatedGame), data.updated_count, "most-played");
+    fill("unmatched", unmatched.map(unmatchedGame), data.unmatched_count, "first");
+
+    document.getElementById("nothing").hidden = added.length + updated.length + unmatched.length > 0;
+    message.hidden = true;
+    results.hidden = false;
+  }
+
+  function list(value) {
+    return Array.isArray(value) ? value : [];
+  }
+
+  function count(value) {
+    return typeof value === "number" ? value.toLocaleString() : "0";
+  }
+
+  // Fills a section's list, hiding the section when it's empty and noting
+  // when the result listed fewer games than there were.
+  function fill(id, items, total, which) {
+    var section = document.getElementById(id);
+    var listElement = section.querySelector("ul");
+    listElement.replaceChildren.apply(listElement, items);
+    section.hidden = items.length === 0;
+    var more = section.querySelector(".more");
+    more.hidden = !(total > items.length);
+    if (!more.hidden) more.textContent = "Showing the " + which + " " + items.length.toLocaleString() + " of " + total.toLocaleString() + ".";
+  }
+
+  function hoursText(hours) {
+    return view.formatHours(hours) + " h";
+  }
+
+  // A change in hours is often small, so show it to the tenth of an hour
+  // (formatHours rounds anything from 10 hours up to a whole number).
+  function preciseHours(hours) {
+    return String(Math.round(hours * 10) / 10);
+  }
+
+  function nameLink(game) {
+    var name = document.createElement("div");
+    name.className = "name";
+    var anchor = view.link(game.url);
+    anchor.textContent = game.name || "Untitled";
+    name.appendChild(anchor);
+    return name;
+  }
+
+  function addedGame(game) {
+    var item = document.createElement("li");
+    item.appendChild(view.coverLink(game));
+    item.appendChild(nameLink(game));
+    if (typeof game.hours_played === "number" && game.hours_played > 0) {
+      var hours = document.createElement("div");
+      hours.className = "hours";
+      hours.textContent = hoursText(game.hours_played);
+      hours.title = "hours played";
+      item.appendChild(hours);
+    }
+    return item;
+  }
+
+  function updatedGame(game) {
+    var item = document.createElement("li");
+    item.appendChild(view.coverLink(game));
+    item.appendChild(nameLink(game));
+
+    var change = document.createElement("span");
+    change.className = "change";
+    var now = document.createElement("strong");
+    now.textContent = preciseHours(game.hours_played || 0) + " h";
+    if (typeof game.previous_hours_played === "number") {
+      change.appendChild(document.createTextNode(preciseHours(game.previous_hours_played) + " → "));
+      change.setAttribute("aria-label", "Hours played went from " + preciseHours(game.previous_hours_played) + " to " + preciseHours(game.hours_played || 0));
+    } else {
+      change.setAttribute("aria-label", "Hours played set to " + preciseHours(game.hours_played || 0));
+    }
+    change.appendChild(now);
+    item.appendChild(change);
+    return item;
+  }
+
+  // Unmatched games link to their Steam store page, built from the app ID
+  // alone: nothing about the user's Steam account is in the result.
+  function unmatchedGame(game) {
+    var item = document.createElement("li");
+    var appId = Number(game.steam_app_id);
+    var anchor = view.link(Number.isInteger(appId) && appId > 0 ? "https://store.steampowered.com/app/" + appId + "/" : null);
+    anchor.textContent = game.name || "Unknown game";
+    item.appendChild(anchor);
+    return item;
+  }
+
+  view.start({
+    appName: "vglist-steam-import",
+    onToolResult: showResult,
+    onCancelled: function () {
+      if (!results.hidden) return;
+      showMessage("The import was cancelled before it finished. It may still be running; ask again in a minute to see what changed.");
+    }
+  }).catch(function () {
+    showMessage("This chat app couldn't show the import.");
+  });
+})();
+</script>
+</body>
+</html>
