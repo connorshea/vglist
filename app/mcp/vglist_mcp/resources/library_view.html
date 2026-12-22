@@ -288,7 +288,11 @@
     if (data.method === undefined && data.id !== undefined && pending[data.id]) {
       var callbacks = pending[data.id];
       delete pending[data.id];
-      if (data.error) callbacks.reject(new Error(data.error.message || "Request failed"));
+      if (data.error) {
+        var error = new Error(data.error.message || "Request failed");
+        error.code = data.error.code;
+        callbacks.reject(error);
+      }
       else callbacks.resolve(data.result);
       return;
     }
@@ -486,8 +490,10 @@
       anchor.addEventListener("click", function (event) {
         // Sandboxed iframes can't always open links themselves, so ask the host.
         event.preventDefault();
-        request("ui/open-link", { url: url }).catch(function () {
-          window.open(url, "_blank", "noopener,noreferrer");
+        // Fall back to opening it here only when the host has no
+        // ui/open-link at all, never when it (or the user) said no.
+        request("ui/open-link", { url: url }).catch(function (error) {
+          if (error.code === -32601) window.open(url, "_blank", "noopener,noreferrer");
         });
       });
     }
