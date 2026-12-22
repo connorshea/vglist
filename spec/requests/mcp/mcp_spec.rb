@@ -344,6 +344,12 @@ RSpec.describe 'MCP server', type: :request do
       expect(contents.first['_meta']).to eq('ui' => { 'csp' => { 'resourceDomains' => ['http://www.example.com'] }, 'prefersBorder' => true })
     end
 
+    it 'inlines the shared host bridge and styles', :aggregate_failures do
+      text = mcp('resources/read', { uri: 'ui://vglist/library' })['result']['contents'].first['text']
+      expect(text).to include('window.VglistView = {', '--status-in-progress:')
+      expect(text).not_to include('VGLIST_SHARED_JS */', 'VGLIST_SHARED_CSS */')
+    end
+
     it 'allows the R2 public host when covers are served from R2' do
       require Rails.root.join('lib/active_storage/service/r2_service').to_s
       service = instance_double(ActiveStorage::Service::R2Service, public_host: 'https://files.vglist.co')

@@ -1,0 +1,98 @@
+  /* Shared by every vglist MCP Apps view. ViewHtml inlines it where a
+     view's <style> has the VGLIST_SHARED_CSS marker. */
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#ffffff, #1f1f1e));
+    --bg-muted: var(--color-background-secondary, light-dark(#f4f4f5, #2a2a28));
+    --text: var(--color-text-primary, light-dark(#18181b, #f4f4f5));
+    --text-muted: var(--color-text-secondary, light-dark(#52525b, #a1a1aa));
+    --border: var(--color-border-primary, light-dark(#e4e4e7, #3f3f46));
+    --ring: var(--color-ring-primary, #7c3aed);
+    --radius: var(--border-radius-md, 8px);
+    --status-in-progress: #3b82f6;
+    --status-completed: #22c55e;
+    --status-fully-completed: #16a34a;
+    --status-paused: #f59e0b;
+    --status-dropped: #ef4444;
+    --status-unplayed: #a855f7;
+    --status-not-applicable: #6b7280;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+    font-size: var(--font-text-sm-size, 14px);
+    line-height: var(--font-text-sm-line-height, 1.4);
+  }
+
+  main { padding: 12px; }
+
+  h1 {
+    margin: 0;
+    font-size: var(--font-heading-sm-size, 16px);
+    font-weight: var(--font-weight-semibold, 600);
+  }
+
+  .muted { color: var(--text-muted); }
+
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  .cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+  }
+
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* Wide and square covers fit inside the portrait frame instead of being cropped. */
+  .cover img.contain { object-fit: contain; }
+
+  .cover .initials {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  .status { display: inline-flex; align-items: center; gap: 4px; }
+  .status::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dot, transparent);
+  }
+
+  .st-in_progress { --dot: var(--status-in-progress); }
+  .st-completed { --dot: var(--status-completed); }
+  .st-fully_completed { --dot: var(--status-fully-completed); }
+  .st-paused { --dot: var(--status-paused); }
+  .st-dropped { --dot: var(--status-dropped); }
+  .st-unplayed { --dot: var(--status-unplayed); }
+  .st-not_applicable { --dot: var(--status-not-applicable); }
+
+  .message { padding: 24px 8px; text-align: center; color: var(--text-muted); }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
