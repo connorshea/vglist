@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games added or updated in your vglist library</title>
+<!--
+  The MCP Apps view for show_library_changes (ui://vglist/library-changes):
+  the games the assistant just added to or updated in the user's library,
+  each with its cover and every detail of the library entry. View inlines
+  the shared host bridge and styles at the VGLIST_SHARED markers, so the
+  host gets one self-contained document. Its data is the tool result the
+  host passes in; it makes no requests of its own besides opening links.
+-->
+<style>
+  /* VGLIST_SHARED_CSS */
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 12px;
+  }
+
+  .section-title {
+    margin: 16px 0 8px;
+    font-size: 13px;
+    font-weight: var(--font-weight-semibold, 600);
+    color: var(--text-muted);
+  }
+
+  section:first-of-type .section-title { margin-top: 0; }
+
+  ul.entries {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+
+  .entry {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+
+  /* One game gets a bigger cover: it's the whole view. */
+  .single .entry { grid-template-columns: 104px 1fr; gap: 16px; }
+
+  .name {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: var(--font-weight-semibold, 600);
+    overflow-wrap: anywhere;
+  }
+
+  .single .name { font-size: 17px; }
+
+  dl.facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px 16px;
+  }
+
+  dl.facts div { min-width: 0; }
+  dl.facts .wide { grid-column: span 2; }
+
+  dt { font-size: 12px; color: var(--text-muted); }
+  dd { margin: 1px 0 0; overflow-wrap: anywhere; }
+
+  .empty { margin: 0; color: var(--text-muted); }
+
+  #missing { margin: 14px 0 0; font-size: 12px; }
+
+  @media (max-width: 420px) {
+    .entry, .single .entry { grid-template-columns: 64px 1fr; gap: 12px; }
+    .single .name { font-size: 15px; }
+    dl.facts { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px 12px; }
+    dl.facts .wide { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<main id="view">
+  <header>
+    <h1 id="heading">Your vglist library</h1>
+    <span id="summary" class="muted"></span>
+  </header>
+
+  <div id="message" class="message" aria-live="polite">Loading…</div>
+  <div id="changes" hidden></div>
+  <p id="missing" class="muted" hidden></p>
+</main>
+
+<script>
+/* VGLIST_SHARED_JS */
+</script>
+<script>
+(function () {
+  "use strict";
+
+  var view = window.VglistView;
+  var STATUS_LABELS = view.STATUS_LABELS;
+
+  var elements = {};
+  ["view", "heading", "summary", "message", "changes", "missing"].forEach(function (id) {
+    elements[id] = document.getElementById(id);
+  });
+
+  var shown = false;
+  // Game names are h2s, or h3s under the Added and Updated h2s.
+  var nameTag = "h2";
+
+  function showMessage(text) {
+    elements.message.textContent = text;
+    elements.message.hidden = false;
+    elements.changes.hidden = true;
+  }
+
+  function showResult(result) {
+    var data = result && result.structuredContent;
+    if (!result || result.isError || !data || !Array.isArray(data.entries)) {
+      showMessage(view.errorText(result) || "These games didn't load.");
+      return;
+    }
+    shown = true;
+    render(data.entries, Array.isArray(data.not_in_library) ? data.not_in_library : []);
+  }
+
+  function render(entries, missing) {
+    var added = entries.filter(function (entry) { return entry.change === "added"; });
+    var updated = entries.filter(function (entry) { return entry.change !== "added"; });
+
+    elements.heading.textContent = heading(added.length, updated.length);
+    elements.summary.textContent = entries.length > 1 ? entries.length + " games" : "";
+    elements.view.classList.toggle("single", entries.length === 1);
+
+    if (entries.length === 0) {
+      showMessage("None of these games are in your library.");
+    } else {
+      var sections = [];
+      // Only split into Added and Updated when there's some of each; the
+      // heading already says which it is otherwise.
+      var split = added.length > 0 && updated.length > 0;
+      nameTag = split ? "h3" : "h2";
+      if (added.length > 0) sections.push(section(split ? "Added" : null, added));
+      if (updated.length > 0) sections.push(section(split ? "Updated" : null, updated));
+      elements.changes.replaceChildren.apply(elements.changes, sections);
+      elements.changes.hidden = false;
+      elements.message.hidden = true;
+    }
+
+    elements.missing.hidden = missing.length === 0;
+    elements.missing.textContent = missing.length === 1
+      ? "1 game isn't in your library, so it isn't shown."
+      : missing.length + " games aren't in your library, so they aren't shown.";
+  }
+
+  function heading(addedCount, updatedCount) {
+    if (updatedCount === 0) {
+      return addedCount === 1 ? "Added to your library" : "Added " + addedCount + " games to your library";
+    }
+    if (addedCount === 0) {
+      return updatedCount === 1 ? "Updated in your library" : "Updated " + updatedCount + " games in your library";
+    }
+    return "Changes to your library";
+  }
+
+  function section(title, entries) {
+    var element = document.createElement("section");
+    var list = document.createElement("ul");
+    list.className = "entries";
+    if (title) {
+      var h2 = document.createElement("h2");
+      h2.className = "section-title";
+      h2.id = "section-" + title.toLowerCase();
+      h2.textContent = title + " (" + entries.length + ")";
+      element.appendChild(h2);
+      list.setAttribute("aria-labelledby", h2.id);
+    }
+    list.replaceChildren.apply(list, entries.map(renderEntry));
+    element.appendChild(list);
+    return element;
+  }
+
+  function renderEntry(entry) {
+    var game = entry.game || {};
+    var item = document.createElement("li");
+    item.className = "entry";
+
+    item.appendChild(view.coverLink(game));
+
+    var body = document.createElement("div");
+    var name = document.createElement(nameTag);
+    name.className = "name";
+    var nameLink = view.link(game.url);
+    nameLink.textContent = game.name || "Untitled";
+    name.appendChild(nameLink);
+    body.appendChild(name);
+
+    var facts = document.createElement("dl");
+    facts.className = "facts";
+
+    if (entry.completion_status && STATUS_LABELS[entry.completion_status]) {
+      var status = document.createElement("span");
+      status.className = "status st-" + entry.completion_status;
+      status.textContent = STATUS_LABELS[entry.completion_status];
+      addFact(facts, "Status", status);
+    }
+    if (typeof entry.rating === "number") addFact(facts, "Rating", entry.rating + "/100");
+    if (typeof entry.hours_played === "number" && entry.hours_played > 0) {
+      addFact(facts, "Hours played", formatHours(entry.hours_played));
+    }
+    if (typeof entry.replay_count === "number" && entry.replay_count > 0) {
+      addFact(facts, "Replays", String(entry.replay_count));
+    }
+    if (entry.start_date) addFact(facts, "Started", formatDate(entry.start_date));
+    if (entry.completion_date) addFact(facts, "Finished", formatDate(entry.completion_date));
+    // Only whether there is one: the view never gets the review's text.
+    if (entry.has_review) addFact(facts, "Review", "Written");
+    if (Array.isArray(entry.platforms) && entry.platforms.length > 0) {
+      addFact(facts, "Platforms", names(entry.platforms), true);
+    }
+    if (Array.isArray(entry.stores) && entry.stores.length > 0) {
+      addFact(facts, "Stores", names(entry.stores), true);
+    }
+
+    if (facts.childElementCount > 0) {
+      body.appendChild(facts);
+    } else {
+      var empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "No details yet.";
+      body.appendChild(empty);
+    }
+
+    item.appendChild(body);
+    return item;
+  }
+
+  function addFact(list, label, value, wide) {
+    var group = document.createElement("div");
+    if (wide) group.className = "wide";
+    var term = document.createElement("dt");
+    term.textContent = label;
+    var description = document.createElement("dd");
+    if (typeof value === "string") description.textContent = value;
+    else description.appendChild(value);
+    group.appendChild(term);
+    group.appendChild(description);
+    list.appendChild(group);
+  }
+
+  function names(items) {
+    return items.map(function (item) { return item && item.name; }).filter(Boolean).join(", ");
+  }
+
+  // Up to one decimal place, unlike the library grid's rounder numbers.
+  function formatHours(hours) {
+    var rounded = Math.round(hours * 10) / 10;
+    return rounded === 1 ? "1 hour" : rounded + " hours";
+  }
+
+  // Dates are YYYY-MM-DD with no time zone, so format them as UTC to keep
+  // the day the user gave.
+  function formatDate(value) {
+    var date = new Date(value + "T00:00:00Z");
+    if (isNaN(date.getTime())) return value;
+    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  }
+
+  view.start({
+    appName: "vglist-library-changes",
+    onToolResult: showResult,
+    onCancelled: function () {
+      if (!shown) showMessage("These games didn't load.");
+    }
+  }).catch(function () {
+    showMessage("This chat app couldn't show these games.");
+  });
+})();
+</script>
+</body>
+</html>
