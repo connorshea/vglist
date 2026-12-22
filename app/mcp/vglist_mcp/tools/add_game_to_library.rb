@@ -5,7 +5,7 @@ module VglistMcp
     class AddGameToLibrary < Base
       tool_name 'add_game_to_library'
       title 'Add a game to my library'
-      description "Add a game to your vglist library. Only include the details the user explicitly gave; leave everything else out. Never make up a rating. This tool can't set the review."
+      description "Add a game to your vglist library. Only include the details the user explicitly gave; leave everything else out. Never make up a rating. This tool can't set the review. Once you've finished adding and updating games, call show_library_changes once to show the user what changed."
       input_schema(
         properties: {
           game_id: { type: 'integer', description: 'The vglist game ID, from search_games.' },
