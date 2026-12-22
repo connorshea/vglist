@@ -138,6 +138,13 @@ const sections = computed(() =>
   color: var(--color-text-primary);
 }
 
+/* Phones: less padding so cards don't waste a fifth of the width. */
+@media (max-width: 768px) {
+  .settings-page .set-card {
+    padding: 18px 16px;
+  }
+}
+
 .settings-page .set-card-title {
   font-size: 16px;
   font-weight: 600;
