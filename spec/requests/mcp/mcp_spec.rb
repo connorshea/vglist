@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'MCP server', type: :request do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:admin) { create(:confirmed_admin) }
   let(:access_token) { create(:mcp_grant, user: admin).issue_tokens![:access_token] }
 
@@ -149,6 +151,16 @@ RSpec.describe 'MCP server', type: :request do
       expect(result.to_json).not_to include('their review')
     end
 
+    it 'returns when my entry was added and last updated' do
+      game = create(:game)
+      entry = create(:game_purchase, user: admin, game: game)
+
+      result = call_tool('get_game', { game_id: game.id })['structuredContent']['my_library_entry']
+      expect(result).to include(
+        'added_at' => entry.created_at.iso8601, 'updated_at' => entry.updated_at.iso8601
+      )
+    end
+
     it 'reports a missing game as a tool error' do
       expect(call_tool('get_game', { game_id: 0 })).to include('isError' => true)
     end
@@ -179,6 +191,14 @@ RSpec.describe 'MCP server', type: :request do
       expect(entries.values).to all(satisfy { |entry| !entry.key?('review') })
       expect(result.to_json).not_to include('my review')
       expect(result.to_json).not_to include('their review')
+    end
+
+    it 'returns when each entry was added and last updated' do
+      entry = travel_to(2.days.ago) { create(:game_purchase, user: admin) }
+      entry.update!(rating: 80)
+
+      result = call_tool('get_my_library')['structuredContent']['entries'].first
+      expect(result).to include('added_at' => entry.created_at.iso8601, 'updated_at' => entry.reload.updated_at.iso8601)
     end
 
     it 'filters and paginates' do
@@ -242,6 +262,15 @@ RSpec.describe 'MCP server', type: :request do
     let(:platform) { create(:platform) }
     let!(:entry) do
       create(:game_purchase, user: admin, rating: 70, hours_played: 10, comments: 'keep me', platforms: [platform])
+    end
+
+    it 'moves updated_at forward', :aggregate_failures do
+      travel_to(2.days.ago) { entry.update!(hours_played: 11) }
+      before = call_tool('get_game', { game_id: entry.game_id })['structuredContent']['my_library_entry']['updated_at']
+
+      result = call_tool('update_library_entry', { game_id: entry.game_id, rating: 90 })['structuredContent']
+      expect(Time.iso8601(result['entry']['updated_at'])).to be > Time.iso8601(before)
+      expect(result['entry']['added_at']).to eq(entry.created_at.iso8601)
     end
 
     it 'only changes the given fields' do
