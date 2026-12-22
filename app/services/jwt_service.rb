@@ -37,11 +37,13 @@ class JwtService
   # Uses an atomic SQL increment that skips validations, so revocation still
   # happens even if the user record is invalid for some unrelated reason.
   #
-  # Also deletes the user's MCP grants, so signing out everywhere,
-  # changing the password, or resetting it cuts off MCP clients too.
-  def self.revoke_all!(user)
+  # Also deletes the user's MCP grants unless `mcp: false`, so changing or
+  # resetting the password cuts off MCP clients too. Signing out passes
+  # `mcp: false`: the SPA's sign out always signs out everywhere, and it
+  # shouldn't also disconnect claude.ai (Settings > MCP does that).
+  def self.revoke_all!(user, mcp: true)
     user.increment!(:jwt_version) # rubocop:disable Rails/SkipsModelValidations
-    user.mcp_grants.delete_all
+    user.mcp_grants.delete_all if mcp
   end
 
   def self.secret_key

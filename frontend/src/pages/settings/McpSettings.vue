@@ -35,7 +35,10 @@
 
     <section class="set-card" aria-labelledby="mcp-connections-heading">
       <h2 id="mcp-connections-heading" class="set-card-title">Connected apps</h2>
-      <p class="set-card-desc">Disconnecting an app stops it from using your account right away.</p>
+      <p class="set-card-desc">
+        Disconnecting an app stops it from using your account right away. Signing out doesn't disconnect apps, but
+        changing or resetting your password does.
+      </p>
 
       <p v-if="loading && !connections.length" class="mcp-muted">Loading connected apps…</p>
       <p v-else-if="error" class="set-error">Couldn't load your connected apps: {{ error }}</p>

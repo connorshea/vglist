@@ -115,5 +115,10 @@ RSpec.describe JwtService do
       create(:mcp_grant, user: user)
       expect { described_class.revoke_all!(user) }.to change { user.mcp_grants.count }.from(1).to(0)
     end
+
+    it 'keeps the user MCP grants with mcp: false' do
+      create(:mcp_grant, user: user)
+      expect { described_class.revoke_all!(user, mcp: false) }.not_to(change { user.mcp_grants.count })
+    end
   end
 end
