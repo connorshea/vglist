@@ -39,7 +39,7 @@ class McpController < ApplicationController
       serve_subscriptions_listen: false,
       # The gem's DNS rebinding check is for servers bound to localhost. This
       # one only accepts bearer tokens, which browsers never attach on their
-      # own, and Rails' host authorization already checks the Host header.
+      # own.
       dns_rebinding_protection: false
     )
   end
