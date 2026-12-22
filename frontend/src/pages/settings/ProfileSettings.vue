@@ -321,7 +321,8 @@ fieldset.set-field > legend {
   background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
   color: var(--color-accent);
   font-weight: 500;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
+  /* Solid accent ring: >= 3:1 against the track in both themes (WCAG 1.4.11). */
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 /* Visually hidden, but still focusable with arrow keys like any radio group. */
@@ -347,7 +348,6 @@ fieldset.set-field > legend {
   .profile-seg-btn.is-active {
     background: color-mix(in srgb, var(--p-300) 34%, var(--color-surface));
     color: var(--p-100);
-    box-shadow: inset 0 0 0 1px var(--p-300);
   }
 }
 </style>
