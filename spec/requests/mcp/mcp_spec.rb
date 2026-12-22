@@ -317,7 +317,7 @@ RSpec.describe 'MCP server', type: :request do
       tools = mcp('tools/list')['result']['tools'].index_by { |tool| tool['name'] }
       expect(tools['show_my_library']['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/library' }, 'ui/resourceUri' => 'ui://vglist/library')
       expect(tools['show_my_library']['inputSchema']).to eq(tools['get_my_library']['inputSchema'])
-      expect(tools.except('show_my_library', 'show_library_changes').values.pluck('_meta').compact).to eq([])
+      expect(tools.except('show_my_library', 'show_library_changes', 'import_steam_library').values.pluck('_meta').compact).to eq([])
     end
 
     it 'returns the same text and structured content as get_my_library' do
@@ -336,7 +336,8 @@ RSpec.describe 'MCP server', type: :request do
       resources = mcp('resources/list')['result']['resources']
       expect(resources).to contain_exactly(
         include('uri' => 'ui://vglist/library', 'mimeType' => 'text/html;profile=mcp-app'),
-        include('uri' => 'ui://vglist/library-changes', 'mimeType' => 'text/html;profile=mcp-app')
+        include('uri' => 'ui://vglist/library-changes', 'mimeType' => 'text/html;profile=mcp-app'),
+        include('uri' => 'ui://vglist/steam-import', 'mimeType' => 'text/html;profile=mcp-app')
       )
     end
 
@@ -370,6 +371,22 @@ RSpec.describe 'MCP server', type: :request do
 
     it 'reports unknown resources as an error' do
       expect(mcp('resources/read', { uri: 'ui://vglist/nope' })['error']['code']).to eq(-32_602)
+    end
+  end
+
+  describe 'Steam import view' do
+    it 'is linked from import_steam_library' do
+      tool = mcp('tools/list')['result']['tools'].find { |t| t['name'] == 'import_steam_library' }
+      expect(tool['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/steam-import' }, 'ui/resourceUri' => 'ui://vglist/steam-import')
+    end
+
+    it 'serves the HTML with the shared host bridge and the image host CSP', :aggregate_failures do
+      contents = mcp('resources/read', { uri: 'ui://vglist/steam-import' })['result']['contents']
+      expect(contents.size).to eq(1)
+      expect(contents.first).to include('uri' => 'ui://vglist/steam-import', 'mimeType' => 'text/html;profile=mcp-app')
+      expect(contents.first['text']).to start_with('<!DOCTYPE html>').and include('window.VglistView = {', '--status-in-progress:')
+      expect(contents.first['text']).not_to include('VGLIST_SHARED_JS */', 'VGLIST_SHARED_CSS */')
+      expect(contents.first.dig('_meta', 'ui', 'csp', 'resourceDomains')).to eq(['http://www.example.com'])
     end
   end
 
@@ -695,9 +712,22 @@ RSpec.describe 'MCP server', type: :request do
         expect(result['isError']).to be(false)
         expect(content).to include('added_count' => 1, 'updated_count' => 1, 'unmatched_count' => 1)
         expect(content['added_games']).to contain_exactly(include('id' => counter_strike.id, 'hours_played' => 10.0))
-        expect(content['updated_games']).to contain_exactly(include('id' => team_fortress.id, 'hours_played' => 2.0))
+        expect(content['updated_games']).to contain_exactly(include('id' => team_fortress.id, 'hours_played' => 2.0, 'previous_hours_played' => 1.0))
         expect(content['unmatched_games']).to eq([{ 'name' => 'Unknown Game', 'steam_app_id' => 99 }])
         expect(existing_entry.reload.hours_played).to eq(2)
+      end
+
+      it 'lists the most-played games first, with their covers', :aggregate_failures do
+        half_life = create(:game, :cover, name: 'Half-Life')
+        create(:steam_app_id, app_id: 30, game: half_life)
+        games = steam_games + [{ appid: 30, name: 'Half-Life', playtime_forever: 1200, img_icon_url: 'jkl' }]
+        stub_request(:get, /api\.steampowered\.com/).to_return(status: 200, body: { response: { games: games } }.to_json)
+
+        added = call_tool('import_steam_library')['structuredContent']['added_games']
+
+        expect(added.pluck('name')).to eq(['Half-Life', 'Counter-Strike'])
+        expect(added.first['cover']).to include('url' => a_string_including('/rails/active_storage/'))
+        expect(added.last['cover']).to be_nil
       end
 
       it 'keeps existing hours played when update_hours_played is false', :aggregate_failures do

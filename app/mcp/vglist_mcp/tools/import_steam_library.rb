@@ -11,7 +11,7 @@ module VglistMcp
 
       tool_name 'import_steam_library'
       title 'Import my Steam library'
-      description "Import the games from the Steam account connected to your vglist account. Games that aren't in your library yet are added, with their hours played from Steam. By default it also updates hours played on games already in your library to match Steam; pass update_hours_played: false only if the user asked to keep their current hours. It fails if the user hasn't connected a Steam account in vglist's settings."
+      description "Import the games from the Steam account connected to your vglist account. Games that aren't in your library yet are added, with their hours played from Steam. By default it also updates hours played on games already in your library to match Steam; pass update_hours_played: false only if the user asked to keep their current hours. The added and updated lists are sorted by hours played, most first, and list at most #{MAX_LISTED_GAMES} games each; updated games include their previous hours played. It fails if the user hasn't connected a Steam account in vglist's settings."
       input_schema(
         properties: {
           update_hours_played: {
@@ -23,6 +23,9 @@ module VglistMcp
         additionalProperties: false
       )
       annotations(read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: true)
+      # Chat apps that support MCP Apps show the result as a view with covers
+      # (Resources::SteamImportView). legacy: also the flat `ui/resourceUri` key.
+      meta MCP::Apps.tool_meta(resource_uri: Resources::SteamImportView::RESOURCE_URI, legacy: true)
 
       def self.call(server_context:, update_hours_played: true)
         user = current_user(server_context)
@@ -31,16 +34,16 @@ module VglistMcp
 
         result = SteamImportService.new(user: user, update_hours: update_hours_played).call
 
-        added = result.created.includes(:game).sort_by { |entry| entry.game.name.downcase }
-        updated = result.updated.includes(:game).sort_by { |entry| entry.game.name.downcase }
         unmatched = result.unmatched.sort_by { |game| game.name.to_s.downcase }
 
         success(
-          added_count: added.size,
-          updated_count: updated.size,
+          added_count: result.created.count,
+          updated_count: result.updated.count,
           unmatched_count: unmatched.size,
-          added_games: added.first(MAX_LISTED_GAMES).map { |entry| imported_game(entry) },
-          updated_games: updated.first(MAX_LISTED_GAMES).map { |entry| imported_game(entry) },
+          added_games: listed(result.created).map { |entry| imported_game(entry) },
+          updated_games: listed(result.updated).map do |entry|
+            imported_game(entry).merge(previous_hours_played: result.previous_hours[entry.id]&.to_f)
+          end,
           unmatched_games: unmatched.first(MAX_LISTED_GAMES).map { |game| { name: game.name, steam_app_id: game.steam_id } },
           lists_truncated_to: MAX_LISTED_GAMES
         )
@@ -52,8 +55,24 @@ module VglistMcp
         failure('The Steam API request failed. Try again later.')
       end
 
+      # The most-played games first, and only as many as the result lists,
+      # so a big first import doesn't load thousands of covers.
+      def self.listed(entries)
+        entries.joins(:game)
+               .includes(game: AttachmentPreloads::COVER)
+               .order(GamePurchase.arel_table[:hours_played].desc.nulls_last, Game.arel_table[:name].lower)
+               .limit(MAX_LISTED_GAMES)
+      end
+      private_class_method :listed
+
       def self.imported_game(entry)
-        { id: entry.game.id, name: entry.game.name, hours_played: entry.hours_played&.to_f, url: game_url(entry.game) }
+        {
+          id: entry.game.id,
+          name: entry.game.name,
+          hours_played: entry.hours_played&.to_f,
+          url: game_url(entry.game),
+          cover: cover(entry.game)
+        }
       end
       private_class_method :imported_game
     end

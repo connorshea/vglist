@@ -107,6 +107,8 @@ class SteamImportService
 
     created = []
     updated = []
+    # Each updated entry's hours played from before the import, by entry ID.
+    previous_hours = {}
     if game_structs.any?
       game_structs.each do |game_struct|
         game_purchase = GamePurchase.find_by(game_id: game_struct.game_id, user_id: game_struct.user_id)
@@ -121,6 +123,7 @@ class SteamImportService
           # after the completion date, saved before that rule existed) would
           # otherwise make the save fail silently, and the game would be
           # reported as updated on every import without its hours changing.
+          previous_hours[game_purchase.id] = game_purchase.hours_played
           game_purchase.update_attribute(:hours_played, game_struct.hours_played) # rubocop:disable Rails/SkipsModelValidations
           updated << game_purchase.reload
         end
@@ -146,7 +149,8 @@ class SteamImportService
     Result.new(
       created: created_purchases,
       updated: updated_purchases,
-      unmatched: unmatched
+      unmatched: unmatched,
+      previous_hours: previous_hours
     )
   end
 
@@ -154,7 +158,9 @@ class SteamImportService
 
   Unmatched = Struct.new(:name, :steam_id)
 
-  Result = Struct.new(:created, :updated, :unmatched) do
+  # previous_hours maps each updated entry's ID to its hours played from
+  # before the import (nil if it had none).
+  Result = Struct.new(:created, :updated, :unmatched, :previous_hours) do
     # Returns the games for all the newly created game purchases.
     def added_games
       Game.joins(:game_purchases).merge(created)

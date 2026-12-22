@@ -116,6 +116,14 @@ RSpec.describe SteamImportService, type: :service do
         expect(GamePurchase.find_by(user: user, game: game_a).hours_played).to eq(7.6)
       end
 
+      it 'reports the hours played each updated entry had before the import' do
+        game_purchase = create(:game_purchase, user: user, game: game_a, hours_played: 1.0)
+
+        result = SteamImportService.new(user: user, update_hours: true).call
+
+        expect(result.previous_hours).to eq(game_purchase.id => 1.0)
+      end
+
       it 'updates the hours played even if an unrelated field on the library entry is invalid' do
         game_purchase = create(:game_purchase, user: user, game: game_a, hours_played: 1.0)
         # Rows saved before a validation was added can fail it now.

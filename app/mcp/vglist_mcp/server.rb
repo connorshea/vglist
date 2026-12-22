@@ -46,7 +46,7 @@ module VglistMcp
     ].freeze
 
     # MCP Apps views (ui:// resources) that tools link to.
-    RESOURCES = [Resources::LibraryView, Resources::LibraryChangesView].freeze
+    RESOURCES = [Resources::LibraryView, Resources::LibraryChangesView, Resources::SteamImportView].freeze
 
     def self.build(user:)
       MCP::Server.new(
