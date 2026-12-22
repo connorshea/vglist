@@ -13,7 +13,7 @@ module VglistMcp
 
       tool_name 'get_my_library'
       title 'Get my library'
-      description 'List games in your own vglist library, with completion status, rating, hours played, dates, platforms, and stores. Filter by name, status, or platform. Paginated: pass next_offset back as offset to get the next page.'
+      description 'List games in your own vglist library, with completion status, rating, hours played, dates, platforms, stores, and whether you wrote a review (has_review; get_game returns the review itself). Filter by name, status, or platform. Paginated: pass next_offset back as offset to get the next page.'
       input_schema(
         properties: {
           search: { type: 'string', maxLength: 200, description: 'Only games whose name contains this.' },

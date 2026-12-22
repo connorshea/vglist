@@ -5,7 +5,7 @@ module VglistMcp
     class GetGame < Base
       tool_name 'get_game'
       title 'Get game details'
-      description 'Get details about one game: release date, developers, publishers, platforms, genres, engines, series, external IDs, and your library entry for it, if any.'
+      description 'Get details about one game: release date, developers, publishers, platforms, genres, engines, series, external IDs, and your library entry for it, if any, including your review (read-only: no tool can change it).'
       input_schema(
         properties: {
           game_id: { type: 'integer', description: 'The vglist game ID, from search_games.' }
@@ -40,7 +40,7 @@ module VglistMcp
               gog: game.gog_id,
               epic_games_store: game.epic_games_store_id
             }.compact_blank,
-            my_library_entry: game_purchase && library_entry(game_purchase)
+            my_library_entry: game_purchase && library_entry(game_purchase, include_review: true)
           )
         )
       end
