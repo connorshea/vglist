@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your vglist library</title>
+<!--
+  The MCP Apps view for show_my_library (ui://vglist/library). The chat app
+  renders it in a sandboxed iframe and talks to it over postMessage
+  (JSON-RPC, https://modelcontextprotocol.io/extensions/apps/overview).
+  It's one self-contained file on purpose: no build step, no requests of its
+  own. Its data comes from the show_my_library result the host passes in, and
+  paging or filtering calls get_my_library through the host, which reuses the
+  connector's sign-in. Cover images are the only thing it loads, from the
+  image host allowed in the resource's CSP.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#ffffff, #1f1f1e));
+    --bg-muted: var(--color-background-secondary, light-dark(#f4f4f5, #2a2a28));
+    --text: var(--color-text-primary, light-dark(#18181b, #f4f4f5));
+    --text-muted: var(--color-text-secondary, light-dark(#52525b, #a1a1aa));
+    --border: var(--color-border-primary, light-dark(#e4e4e7, #3f3f46));
+    --ring: var(--color-ring-primary, #7c3aed);
+    --radius: var(--border-radius-md, 8px);
+    --status-in-progress: #3b82f6;
+    --status-completed: #22c55e;
+    --status-fully-completed: #16a34a;
+    --status-paused: #f59e0b;
+    --status-dropped: #ef4444;
+    --status-unplayed: #a855f7;
+    --status-not-applicable: #6b7280;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+    font-size: var(--font-text-sm-size, 14px);
+    line-height: var(--font-text-sm-line-height, 1.4);
+  }
+
+  main { padding: 12px; }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 10px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: var(--font-heading-sm-size, 16px);
+    font-weight: var(--font-weight-semibold, 600);
+  }
+
+  .muted { color: var(--text-muted); }
+
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-muted); }
+  label.grow { flex: 1 1 160px; }
+
+  input, select, button {
+    font: inherit;
+    color: var(--text);
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 5px 8px;
+  }
+
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.5; }
+
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  ul.games {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 14px 12px;
+  }
+
+  .cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+  }
+
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* Wide and square covers fit inside the portrait frame instead of being cropped. */
+  .cover img.contain { object-fit: contain; }
+
+  .cover .initials {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  .name {
+    margin: 6px 0 2px;
+    font-weight: var(--font-weight-medium, 500);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .details { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--text-muted); }
+
+  .status { display: inline-flex; align-items: center; gap: 4px; }
+  .status::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dot, transparent);
+  }
+
+  .st-in_progress { --dot: var(--status-in-progress); }
+  .st-completed { --dot: var(--status-completed); }
+  .st-fully_completed { --dot: var(--status-fully-completed); }
+  .st-paused { --dot: var(--status-paused); }
+  .st-dropped { --dot: var(--status-dropped); }
+  .st-unplayed { --dot: var(--status-unplayed); }
+  .st-not_applicable { --dot: var(--status-not-applicable); }
+
+  nav.pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .message { padding: 24px 8px; text-align: center; color: var(--text-muted); }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Your vglist library</h1>
+    <span id="summary" class="muted" aria-live="polite"></span>
+  </header>
+
+  <form id="filters" role="search" hidden>
+    <label class="grow">Search
+      <input id="search" type="search" maxlength="200" autocomplete="off" placeholder="Game name">
+    </label>
+    <label>Status
+      <select id="status"></select>
+    </label>
+    <label>Sort
+      <select id="sort">
+        <option value="name">Name</option>
+        <option value="rating">Rating</option>
+        <option value="hours_played">Hours played</option>
+        <option value="recently_added">Recently added</option>
+      </select>
+    </label>
+  </form>
+
+  <div id="message" class="message">Loading your library…</div>
+  <ul id="games" class="games" hidden></ul>
+
+  <nav id="pager" class="pager" aria-label="Pages" hidden>
+    <button id="previous" type="button">Previous</button>
+    <span id="range" class="muted"></span>
+    <button id="next" type="button">Next</button>
+  </nav>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var PROTOCOL_VERSION = "2026-01-26";
+
+  var STATUS_LABELS = {
+    in_progress: "Playing",
+    paused: "Paused",
+    unplayed: "Unplayed",
+    completed: "Completed",
+    fully_completed: "100%",
+    dropped: "Dropped",
+    not_applicable: "N/A"
+  };
+
+  // The filters the current page was loaded with, as get_my_library
+  // arguments. Starts as the arguments the assistant called show_my_library
+  // with, so paging keeps any filter the view has no control for (platform).
+  var query = {};
+  var page = null;
+  var loading = false;
+  var hasHostTools = false;
+
+  var elements = {};
+  ["summary", "filters", "search", "status", "sort", "message", "games", "pager", "previous", "range", "next"].forEach(function (id) {
+    elements[id] = document.getElementById(id);
+  });
+
+  // JSON-RPC over postMessage with the host.
+
+  var nextId = 1;
+  var pending = {};
+
+  function send(message) {
+    window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+  }
+
+  function request(method, params) {
+    var id = nextId++;
+    send({ id: id, method: method, params: params });
+    return new Promise(function (resolve, reject) {
+      pending[id] = { resolve: resolve, reject: reject };
+    });
+  }
+
+  function notify(method, params) {
+    send({ method: method, params: params || {} });
+  }
+
+  var notificationHandlers = {
+    "ui/notifications/tool-input": function (params) {
+      query = sanitizeQuery((params && params.arguments) || {});
+    },
+    "ui/notifications/tool-result": function (result) {
+      showResult(result);
+    },
+    "ui/notifications/tool-cancelled": function () {
+      if (!page) showMessage("The library didn't load.");
+    },
+    "ui/notifications/host-context-changed": function (context) {
+      applyHostContext(context || {});
+    }
+  };
+
+  var requestHandlers = {
+    "ui/resource-teardown": function () { return {}; },
+    ping: function () { return {}; }
+  };
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) return;
+    var data = event.data;
+    if (!data || data.jsonrpc !== "2.0") return;
+
+    if (data.method === undefined && data.id !== undefined && pending[data.id]) {
+      var callbacks = pending[data.id];
+      delete pending[data.id];
+      if (data.error) callbacks.reject(new Error(data.error.message || "Request failed"));
+      else callbacks.resolve(data.result);
+      return;
+    }
+
+    if (typeof data.method !== "string") return;
+    if (data.id !== undefined) {
+      var handler = requestHandlers[data.method];
+      if (handler) send({ id: data.id, result: handler(data.params) });
+      else send({ id: data.id, error: { code: -32601, message: "Method not found" } });
+    } else if (notificationHandlers[data.method]) {
+      notificationHandlers[data.method](data.params);
+    }
+  });
+
+  // Host styling: theme, CSS variables, and fonts.
+
+  function applyHostContext(context) {
+    if (context.theme === "light" || context.theme === "dark") {
+      document.documentElement.style.colorScheme = context.theme;
+    }
+    var variables = context.styles && context.styles.variables;
+    if (variables) {
+      Object.keys(variables).forEach(function (name) {
+        if (typeof variables[name] === "string" && name.indexOf("--") === 0) {
+          document.documentElement.style.setProperty(name, variables[name]);
+        }
+      });
+    }
+    var fonts = context.styles && context.styles.css && context.styles.css.fonts;
+    if (typeof fonts === "string" && !document.getElementById("host-fonts")) {
+      var style = document.createElement("style");
+      style.id = "host-fonts";
+      style.textContent = fonts;
+      document.head.appendChild(style);
+    }
+  }
+
+  // Tell the host how tall the view is, so it can size the iframe to fit.
+  function watchSize() {
+    var lastWidth = 0;
+    var lastHeight = 0;
+    var scheduled = false;
+    function measure() {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(function () {
+        scheduled = false;
+        var root = document.documentElement;
+        var previous = root.style.height;
+        root.style.height = "max-content";
+        var height = Math.ceil(root.getBoundingClientRect().height);
+        root.style.height = previous;
+        var width = Math.ceil(window.innerWidth);
+        if (width !== lastWidth || height !== lastHeight) {
+          lastWidth = width;
+          lastHeight = height;
+          notify("ui/notifications/size-changed", { width: width, height: height });
+        }
+      });
+    }
+    measure();
+    var observer = new ResizeObserver(measure);
+    observer.observe(document.documentElement);
+    observer.observe(document.body);
+  }
+
+  // Rendering.
+
+  function showMessage(text) {
+    elements.message.textContent = text;
+    elements.message.hidden = false;
+    elements.games.hidden = true;
+    elements.pager.hidden = true;
+  }
+
+  function showResult(result) {
+    loading = false;
+    var data = result && result.structuredContent;
+    if (!result || result.isError || !data || !Array.isArray(data.entries)) {
+      showMessage(errorText(result) || "The library didn't load.");
+      return;
+    }
+    page = data;
+    render();
+  }
+
+  function errorText(result) {
+    var content = result && Array.isArray(result.content) ? result.content : [];
+    var text = content.filter(function (block) { return block && block.type === "text"; })[0];
+    return result && result.isError && text ? text.text : null;
+  }
+
+  function render() {
+    var offset = query.offset || 0;
+    var total = page.total_count;
+    elements.summary.textContent = total === 1 ? "1 game" : total + " games";
+    syncFilters();
+
+    if (page.entries.length === 0) {
+      showMessage(hasFilters() ? "No games match these filters." : "Your library is empty.");
+    } else {
+      elements.games.replaceChildren.apply(elements.games, page.entries.map(renderEntry));
+      elements.games.hidden = false;
+      elements.message.hidden = true;
+    }
+
+    var paged = offset > 0 || page.next_offset != null;
+    elements.pager.hidden = !paged;
+    if (paged) {
+      elements.range.textContent = (offset + 1) + "–" + (offset + page.entries.length) + " of " + total;
+      elements.previous.disabled = loading || offset === 0 || !hasHostTools;
+      elements.next.disabled = loading || page.next_offset == null || !hasHostTools;
+    }
+  }
+
+  function renderEntry(entry) {
+    var game = entry.game || {};
+    var item = document.createElement("li");
+
+    var coverLink = link(game.url);
+    coverLink.className = "cover";
+    coverLink.tabIndex = -1;
+    coverLink.setAttribute("aria-hidden", "true");
+    var cover = game.cover;
+    if (cover && cover.url) {
+      var image = document.createElement("img");
+      image.src = cover.url;
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      if (cover.width && cover.height) {
+        image.width = cover.width;
+        image.height = cover.height;
+        if (cover.width / cover.height > 0.8) image.className = "contain";
+      }
+      coverLink.appendChild(image);
+    } else {
+      var initials = document.createElement("span");
+      initials.className = "initials";
+      initials.textContent = initialsOf(game.name || "");
+      coverLink.appendChild(initials);
+    }
+    item.appendChild(coverLink);
+
+    var name = document.createElement("div");
+    name.className = "name";
+    var nameLink = link(game.url);
+    nameLink.textContent = game.name || "Untitled";
+    name.appendChild(nameLink);
+    item.appendChild(name);
+
+    var details = document.createElement("div");
+    details.className = "details";
+    if (entry.completion_status && STATUS_LABELS[entry.completion_status]) {
+      details.appendChild(detail(STATUS_LABELS[entry.completion_status], "status st-" + entry.completion_status));
+    }
+    if (typeof entry.rating === "number") {
+      var rating = detail(entry.rating + "/100");
+      rating.setAttribute("aria-label", "Rated " + entry.rating + " out of 100");
+      details.appendChild(rating);
+    }
+    if (typeof entry.hours_played === "number" && entry.hours_played > 0) {
+      details.appendChild(detail(formatHours(entry.hours_played) + " h", null, "hours played"));
+    }
+    item.appendChild(details);
+
+    return item;
+  }
+
+  function detail(text, className, label) {
+    var span = document.createElement("span");
+    if (className) span.className = className;
+    span.textContent = text;
+    if (label) span.title = label;
+    return span;
+  }
+
+  function link(url) {
+    var anchor = document.createElement("a");
+    if (typeof url === "string" && /^https?:\/\//.test(url)) {
+      anchor.href = url;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.addEventListener("click", function (event) {
+        // Sandboxed iframes can't always open links themselves, so ask the host.
+        event.preventDefault();
+        request("ui/open-link", { url: url }).catch(function () {
+          window.open(url, "_blank", "noopener,noreferrer");
+        });
+      });
+    }
+    return anchor;
+  }
+
+  function initialsOf(name) {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map(function (word) {
+      return word.charAt(0).toUpperCase();
+    }).join("");
+  }
+
+  function formatHours(hours) {
+    return hours >= 10 ? String(Math.round(hours)) : String(Math.round(hours * 10) / 10);
+  }
+
+  // Filters and paging, through get_my_library.
+
+  function sanitizeQuery(args) {
+    var allowed = ["search", "completion_statuses", "platform_id", "sort", "limit", "offset"];
+    var result = {};
+    allowed.forEach(function (key) {
+      if (args[key] !== undefined && args[key] !== null) result[key] = args[key];
+    });
+    return result;
+  }
+
+  function hasFilters() {
+    return Boolean(query.search || query.completion_statuses || query.platform_id);
+  }
+
+  function buildStatusOptions() {
+    var options = [["", "All"]];
+    Object.keys(STATUS_LABELS).forEach(function (key) { options.push([key, STATUS_LABELS[key]]); });
+    elements.status.replaceChildren.apply(elements.status, options.map(function (pair) {
+      var option = document.createElement("option");
+      option.value = pair[0];
+      option.textContent = pair[1];
+      return option;
+    }));
+  }
+
+  function syncFilters() {
+    if (document.activeElement !== elements.search) elements.search.value = query.search || "";
+    var statuses = query.completion_statuses || [];
+    var several = elements.status.querySelector('option[value="several"]');
+    if (statuses.length > 1) {
+      if (!several) {
+        several = document.createElement("option");
+        several.value = "several";
+        elements.status.appendChild(several);
+      }
+      several.textContent = statuses.map(function (s) { return STATUS_LABELS[s] || s; }).join(", ");
+      elements.status.value = "several";
+    } else {
+      if (several) several.remove();
+      elements.status.value = statuses[0] || "";
+    }
+    elements.sort.value = query.sort || "name";
+  }
+
+  function load(changes) {
+    if (!hasHostTools || !page) return;
+    var next = Object.assign({}, query, changes);
+    Object.keys(next).forEach(function (key) {
+      if (next[key] === undefined || next[key] === "") delete next[key];
+    });
+    query = next;
+    loading = true;
+    elements.summary.textContent = "Loading…";
+    render();
+    request("tools/call", { name: "get_my_library", arguments: query })
+      .then(showResult)
+      .catch(function (error) {
+        loading = false;
+        showMessage("The library didn't load: " + error.message);
+      });
+  }
+
+  var searchTimer = null;
+  elements.search.addEventListener("input", function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      load({ search: elements.search.value.trim(), offset: undefined });
+    }, 350);
+  });
+  elements.filters.addEventListener("submit", function (event) {
+    event.preventDefault();
+    clearTimeout(searchTimer);
+    load({ search: elements.search.value.trim(), offset: undefined });
+  });
+  elements.status.addEventListener("change", function () {
+    if (elements.status.value === "several") return;
+    load({ completion_statuses: elements.status.value ? [elements.status.value] : undefined, offset: undefined });
+  });
+  elements.sort.addEventListener("change", function () {
+    load({ sort: elements.sort.value, offset: undefined });
+  });
+  elements.previous.addEventListener("click", function () {
+    var limit = query.limit || page.entries.length;
+    load({ offset: Math.max(0, (query.offset || 0) - limit) || undefined });
+  });
+  elements.next.addEventListener("click", function () {
+    if (page.next_offset != null) load({ offset: page.next_offset });
+  });
+
+  // Start up: handshake, then wait for the tool result.
+
+  buildStatusOptions();
+
+  request("ui/initialize", {
+    appInfo: { name: "vglist-library", version: "1.0.0" },
+    appCapabilities: {},
+    protocolVersion: PROTOCOL_VERSION
+  }).then(function (result) {
+    result = result || {};
+    applyHostContext(result.hostContext || {});
+    hasHostTools = Boolean(result.hostCapabilities && result.hostCapabilities.serverTools);
+    elements.filters.hidden = !hasHostTools;
+    notify("ui/notifications/initialized");
+    watchSize();
+    if (page) render();
+  }).catch(function () {
+    showMessage("This chat app couldn't show the library.");
+  });
+})();
+</script>
+</body>
+</html>
