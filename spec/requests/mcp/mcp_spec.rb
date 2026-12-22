@@ -232,6 +232,79 @@ RSpec.describe 'MCP server', type: :request do
     end
   end
 
+  # Admins and moderators get no extra powers through MCP: every tool works on
+  # the signed-in user's own library, exactly as it would for a member. The
+  # moderator and member cases stub McpPolicy so these keep holding once the
+  # server opens up beyond admins.
+  describe 'acting only as a member' do
+    shared_examples 'a member-level MCP user' do
+      let(:access_token) { create(:mcp_grant, user: user).issue_tokens![:access_token] }
+      let(:other_user) { create(:confirmed_user) }
+      let!(:other_entry) do
+        create(:game_purchase, user: other_user, rating: 10, hours_played: 5, completion_status: :dropped, comments: 'their review')
+      end
+      let!(:own_entry) { create(:game_purchase, user: user) }
+
+      it 'lists the same tools as for anyone else' do
+        expect(mcp('tools/list')['result']['tools'].pluck('name')).to contain_exactly(
+          'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
+          'add_game_to_library', 'update_library_entry', 'remove_game_from_library'
+        )
+      end
+
+      it "never reads another user's library", :aggregate_failures do
+        library = call_tool('get_my_library')['structuredContent']
+        expect(library['entries'].map { |entry| entry['game']['id'] }).to eq([own_entry.game_id])
+
+        game = call_tool('get_game', { game_id: other_entry.game_id })
+        expect(game['isError']).to be(false)
+        expect(game.to_json).not_to include('their review')
+        expect(game['structuredContent']['my_library_entry']).to be_nil
+
+        search = call_tool('search_games', { query: other_entry.game.name })['structuredContent']['games']
+        expect(search.find { |result| result['id'] == other_entry.game_id }).to include('in_my_library' => false)
+      end
+
+      it "can't change or remove another user's entry", :aggregate_failures do
+        expect(call_tool('update_library_entry', { game_id: other_entry.game_id, rating: 90 })['isError']).to be(true)
+        expect(call_tool('remove_game_from_library', { game_id: other_entry.game_id })['isError']).to be(true)
+
+        expect(other_entry.reload).to have_attributes(rating: 10, hours_played: 5, completion_status: 'dropped', comments: 'their review')
+      end
+
+      it "adds a game to their own library without touching another user's entry", :aggregate_failures do
+        result = call_tool('add_game_to_library', { game_id: other_entry.game_id, rating: 90 })
+
+        expect(result['isError']).to be(false)
+        expect(user.game_purchases.find_by(game_id: other_entry.game_id).rating).to eq(90)
+        expect(other_entry.reload.rating).to eq(10)
+        expect(other_user.game_purchases.count).to eq(1)
+      end
+    end
+
+    context 'when signed in as an admin' do
+      let(:user) { admin }
+
+      it_behaves_like 'a member-level MCP user'
+    end
+
+    context 'when signed in as a moderator' do
+      let(:user) { create(:confirmed_moderator) }
+
+      before(:each) { allow(McpPolicy).to receive(:new).and_return(instance_double(McpPolicy, use?: true)) }
+
+      it_behaves_like 'a member-level MCP user'
+    end
+
+    context 'when signed in as a member' do
+      let(:user) { create(:confirmed_user) }
+
+      before(:each) { allow(McpPolicy).to receive(:new).and_return(instance_double(McpPolicy, use?: true)) }
+
+      it_behaves_like 'a member-level MCP user'
+    end
+  end
+
   it 'records when the client was last used' do
     mcp('tools/list')
     expect(McpGrant.last.last_used_at).to be_present
