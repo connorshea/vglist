@@ -212,6 +212,9 @@
 
   var PROTOCOL_VERSION = "2026-01-26";
 
+  // get_my_library's page size when no limit is given (its MAX_LIMIT).
+  var DEFAULT_LIMIT = 50;
+
   var STATUS_LABELS = {
     in_progress: "Playing",
     paused: "Paused",
@@ -572,7 +575,8 @@
     load({ sort: elements.sort.value, offset: undefined });
   });
   elements.previous.addEventListener("click", function () {
-    var limit = query.limit || page.entries.length;
+    // Not the current page's length: the last page can be short.
+    var limit = query.limit || DEFAULT_LIMIT;
     load({ offset: Math.max(0, (query.offset || 0) - limit) || undefined });
   });
   elements.next.addEventListener("click", function () {
