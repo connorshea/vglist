@@ -10,7 +10,9 @@
       <div class="set-field mcp-url-field">
         <span id="mcp-server-url-label" class="set-label">MCP server URL</span>
         <div class="mcp-url-row">
-          <code id="mcp-server-url" class="mcp-url" aria-labelledby="mcp-server-url-label">{{ serverUrl }}</code>
+          <code id="mcp-server-url" class="mcp-url" aria-labelledby="mcp-server-url-label"
+            ><span>{{ serverUrl }}</span></code
+          >
           <button type="button" class="set-btn" aria-label="Copy MCP server URL" @click="copyUrl">
             <Check v-if="copyState === 'copied'" :size="15" :stroke-width="2" aria-hidden="true" />
             <Copy v-else :size="15" :stroke-width="2" aria-hidden="true" />
@@ -282,6 +284,13 @@ async function handleDisconnect() {
   line-height: 1.4;
   overflow-wrap: anywhere;
   user-select: all;
+}
+
+/* Monospace fonts carry extra space below the baseline, which made the URL
+   sit high in its box; trim each line to cap height so it centers. */
+.mcp-url > span {
+  display: block;
+  text-box: trim-both cap alphabetic;
 }
 
 .mcp-url-row .set-btn {
