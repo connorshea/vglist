@@ -254,15 +254,27 @@
     change.className = "change";
     var now = document.createElement("strong");
     now.textContent = preciseHours(game.hours_played || 0) + " h";
+    // aria-label isn't read on a plain span, so screen readers get
+    // visually hidden words instead of the arrow.
     if (typeof game.previous_hours_played === "number") {
-      change.appendChild(document.createTextNode(preciseHours(game.previous_hours_played) + " → "));
-      change.setAttribute("aria-label", "Hours played went from " + preciseHours(game.previous_hours_played) + " to " + preciseHours(game.hours_played || 0));
-    } else {
-      change.setAttribute("aria-label", "Hours played set to " + preciseHours(game.hours_played || 0));
+      change.appendChild(hiddenText("from "));
+      change.appendChild(document.createTextNode(preciseHours(game.previous_hours_played) + " "));
+      var arrow = document.createElement("span");
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "→ ";
+      change.appendChild(arrow);
+      change.appendChild(hiddenText("to "));
     }
     change.appendChild(now);
     item.appendChild(change);
     return item;
+  }
+
+  function hiddenText(text) {
+    var span = document.createElement("span");
+    span.className = "visually-hidden";
+    span.textContent = text;
+    return span;
   }
 
   // Unmatched games link to their Steam store page, built from the app ID
