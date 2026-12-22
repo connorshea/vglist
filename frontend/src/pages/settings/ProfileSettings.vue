@@ -294,6 +294,7 @@ fieldset.set-field > legend {
   width: fit-content;
   padding: 3px;
   gap: 2px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg-subtle);
 }
@@ -310,11 +311,17 @@ fieldset.set-field > legend {
   cursor: pointer;
 }
 
-.profile-seg-btn.is-active {
-  background: var(--color-surface);
+.profile-seg-btn:hover {
   color: var(--color-text-primary);
+}
+
+/* Accent tint + accent text + ring so the selected option stands out from the
+   track in both themes (a plain surface fill was nearly invisible in dark mode). */
+.profile-seg-btn.is-active {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  color: var(--color-accent);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
 /* Visually hidden, but still focusable with arrow keys like any radio group. */
@@ -335,6 +342,12 @@ fieldset.set-field > legend {
   .profile-avatar.is-placeholder {
     background: color-mix(in srgb, var(--p-300) 18%, transparent);
     color: var(--p-200);
+  }
+
+  .profile-seg-btn.is-active {
+    background: color-mix(in srgb, var(--p-300) 34%, var(--color-surface));
+    color: var(--p-100);
+    box-shadow: inset 0 0 0 1px var(--p-300);
   }
 }
 </style>
