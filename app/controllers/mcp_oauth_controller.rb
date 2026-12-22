@@ -59,11 +59,14 @@ class McpOauthController < ApplicationController
   end
 
   def refresh
-    grant, = McpGrant.for_refresh_token(params[:refresh_token])
-    return token_error('invalid_grant', 'The refresh token is invalid or expired.') if grant.nil?
-    return token_error('invalid_grant', 'The refresh token was issued to another client.') if grant.client_id != params[:client_id]
+    # One transaction, so the grant stays locked until its token is rotated.
+    McpGrant.transaction do
+      grant, = McpGrant.for_refresh_token(params[:refresh_token])
+      next token_error('invalid_grant', 'The refresh token is invalid or expired.') if grant.nil?
+      next token_error('invalid_grant', 'The refresh token was issued to another client.') if grant.client_id != params[:client_id]
 
-    issue_tokens(grant)
+      issue_tokens(grant)
+    end
   end
 
   def issue_tokens(grant)

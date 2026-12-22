@@ -984,7 +984,7 @@ CREATE TABLE public.mcp_grants (
     access_token_digest character varying,
     access_token_expires_at timestamp(6) without time zone,
     refresh_token_digest character varying,
-    previous_refresh_token_digest character varying,
+    refresh_token_family_digest character varying,
     refresh_token_expires_at timestamp(6) without time zone,
     last_used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
@@ -2774,17 +2774,17 @@ CREATE UNIQUE INDEX index_mcp_grants_on_authorization_code_digest ON public.mcp_
 
 
 --
--- Name: index_mcp_grants_on_previous_refresh_token_digest; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_mcp_grants_on_previous_refresh_token_digest ON public.mcp_grants USING btree (previous_refresh_token_digest);
-
-
---
 -- Name: index_mcp_grants_on_refresh_token_digest; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX index_mcp_grants_on_refresh_token_digest ON public.mcp_grants USING btree (refresh_token_digest);
+
+
+--
+-- Name: index_mcp_grants_on_refresh_token_family_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_mcp_grants_on_refresh_token_family_digest ON public.mcp_grants USING btree (refresh_token_family_digest);
 
 
 --

@@ -85,6 +85,25 @@ RSpec.describe McpGrant, type: :model do
       expect(described_class.for_refresh_token(new_tokens[:refresh_token])).to eq([nil, :invalid])
     end
 
+    it 'revokes the grant when a refresh token from several rotations ago is reused' do
+      grant, = create_grant
+      oldest_tokens = grant.issue_tokens!
+      latest_tokens = 3.times.reduce(oldest_tokens) do |tokens, _|
+        described_class.for_refresh_token(tokens[:refresh_token]).first.issue_tokens!
+      end
+
+      expect(described_class.for_refresh_token(oldest_tokens[:refresh_token])).to eq([nil, :reused])
+      expect(described_class.for_access_token(latest_tokens[:access_token])).to be_nil
+    end
+
+    it 'rejects an expired refresh token' do
+      grant, = create_grant
+      tokens = grant.issue_tokens!
+      travel 31.days do
+        expect(described_class.for_refresh_token(tokens[:refresh_token])).to eq([nil, :invalid])
+      end
+    end
+
     it 'invalidates the previous access token on rotation' do
       grant, = create_grant
       old_tokens = grant.issue_tokens!

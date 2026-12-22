@@ -19,9 +19,10 @@ class CreateMcpGrants < ActiveRecord::Migration[8.1]
       t.string :access_token_digest, index: { unique: true }
       t.datetime :access_token_expires_at
       t.string :refresh_token_digest, index: { unique: true }
-      # The refresh token this one replaced. Seeing it again means a refresh
+      # Shared by every refresh token the grant has ever issued, so an old one
+      # still leads back to the grant. Seeing one again means a refresh
       # token leaked, so the whole grant is revoked.
-      t.string :previous_refresh_token_digest, index: true
+      t.string :refresh_token_family_digest, index: { unique: true }
       t.datetime :refresh_token_expires_at
 
       t.datetime :last_used_at

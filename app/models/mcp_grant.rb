@@ -15,6 +15,10 @@ class McpGrant < ApplicationRecord
   CODE_PREFIX = 'vglc_'
   ACCESS_TOKEN_PREFIX = 'vgla_'
   REFRESH_TOKEN_PREFIX = 'vglr_'
+  # vglr_<family>_<secret>. Every refresh token of a grant has the same random
+  # family, so any old one can be traced back to its grant, however many
+  # refreshes ago it was replaced.
+  REFRESH_TOKEN_PATTERN = /\A#{REFRESH_TOKEN_PREFIX}(?<family>[^_]+)_[^_]+\z/
 
   CODE_LIFETIME = 1.minute
   ACCESS_TOKEN_LIFETIME = 1.hour
@@ -24,6 +28,10 @@ class McpGrant < ApplicationRecord
   LAST_USED_AT_PRECISION = 1.minute
 
   belongs_to :user
+
+  # The plaintext family of this grant's refresh tokens. Only its digest is
+  # stored, so it's known only while issuing or redeeming a refresh token.
+  attr_accessor :refresh_token_family
 
   validates :client_id, presence: true
   validates :redirect_uri, presence: true
@@ -75,22 +83,26 @@ class McpGrant < ApplicationRecord
     end
 
     # Returns [grant, :ok] for a current refresh token, [nil, :reused] (and
-    # revokes the grant) for one that was already rotated away, and
+    # revokes the grant) for any that was already rotated away, and
     # [nil, :invalid] otherwise.
+    #
+    # Locks the grant, so call this and `issue_tokens!` in one transaction.
+    # Otherwise two requests could both redeem the same refresh token.
     def for_refresh_token(token)
-      return [nil, :invalid] unless prefixed?(token, REFRESH_TOKEN_PREFIX)
+      family = token[REFRESH_TOKEN_PATTERN, :family] if token.is_a?(String)
+      return [nil, :invalid] if family.nil?
 
-      token_digest = digest(token)
-      grant = where(refresh_token_expires_at: Time.current..).find_by(refresh_token_digest: token_digest)
-      return [grant, :ok] if grant
+      grant = lock.find_by(refresh_token_family_digest: digest(family))
+      return [nil, :invalid] if grant.nil?
 
-      reused = find_by(previous_refresh_token_digest: token_digest)
-      if reused
-        reused.destroy!
+      if grant.refresh_token_digest != digest(token)
+        grant.destroy!
         return [nil, :reused]
       end
+      return [nil, :invalid] if grant.refresh_token_expires_at.past?
 
-      [nil, :invalid]
+      grant.refresh_token_family = family
+      [grant, :ok]
     end
 
     def digest(plaintext)
@@ -119,14 +131,15 @@ class McpGrant < ApplicationRecord
   # Issue a new access and refresh token pair, replacing the current one.
   # Returns the plaintext tokens.
   def issue_tokens!
+    self.refresh_token_family ||= SecureRandom.base58(40)
     access_token = self.class.generate(ACCESS_TOKEN_PREFIX)
-    refresh_token = self.class.generate(REFRESH_TOKEN_PREFIX)
+    refresh_token = self.class.generate("#{REFRESH_TOKEN_PREFIX}#{refresh_token_family}_")
 
     update!(
       code_challenge: nil,
       access_token_digest: self.class.digest(access_token),
       access_token_expires_at: ACCESS_TOKEN_LIFETIME.from_now,
-      previous_refresh_token_digest: refresh_token_digest,
+      refresh_token_family_digest: self.class.digest(refresh_token_family),
       refresh_token_digest: self.class.digest(refresh_token),
       refresh_token_expires_at: REFRESH_TOKEN_LIFETIME.from_now
     )
