@@ -28,6 +28,10 @@
           <Check :size="16" :stroke-width="2" aria-hidden="true" />
           Add, update, and remove games in your library
         </li>
+        <li>
+          <Check :size="16" :stroke-width="2" aria-hidden="true" />
+          Import games from the Steam account you connected
+        </li>
         <li class="is-no">
           <X :size="16" :stroke-width="2" aria-hidden="true" />
           It can't see other users or write reviews
