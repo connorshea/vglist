@@ -12,7 +12,8 @@ module VglistMcp
       MAX_INTEGER = 2_147_483_647
 
       # The library entry fields a tool may set. `comments` (the review) is
-      # deliberately not here: no tool can ever read or write it.
+      # deliberately not here: tools can read the review, but never set,
+      # edit, or clear it.
       ENTRY_PROPERTIES = {
         completion_status: {
           type: 'string',
@@ -103,9 +104,12 @@ module VglistMcp
           summary
         end
 
-        # A library entry, without `comments` (the review).
-        def library_entry(game_purchase)
-          {
+        # A library entry. `has_review` says whether the user wrote a review
+        # (`comments`, which is blank rather than NULL when there is none);
+        # with include_review: true the review text is included as `review`.
+        # The review is read-only: no tool can set, edit, or clear it.
+        def library_entry(game_purchase, include_review: false)
+          entry = {
             game: { id: game_purchase.game.id, name: game_purchase.game.name, url: game_url(game_purchase.game) },
             completion_status: game_purchase.completion_status,
             rating: game_purchase.rating,
@@ -115,8 +119,11 @@ module VglistMcp
             completion_date: game_purchase.completion_date&.iso8601,
             platforms: game_purchase.platforms.map { |platform| { id: platform.id, name: platform.name } },
             stores: game_purchase.stores.map { |store| { id: store.id, name: store.name } },
+            has_review: game_purchase.comments.present?,
             added_at: game_purchase.created_at.iso8601
           }
+          entry[:review] = game_purchase.comments.presence if include_review
+          entry
         end
 
         # Turn tool arguments into GamePurchase attributes. Only keys the
