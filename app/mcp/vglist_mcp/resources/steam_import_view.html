@@ -107,6 +107,17 @@
   ul.names li { padding: 2px 0; break-inside: avoid; }
 
   .hint { margin: 6px 0 0; font-size: 12px; }
+
+  .show-all {
+    margin-top: 10px;
+    font: inherit;
+    color: var(--text);
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 5px 10px;
+    cursor: pointer;
+  }
   .more { margin: 8px 0 0; font-size: 12px; }
 </style>
 </head>
@@ -130,12 +141,14 @@
     <section id="added" aria-labelledby="added-heading" hidden>
       <h2 id="added-heading">Added to your library</h2>
       <ul class="games"></ul>
+      <button type="button" class="show-all" hidden></button>
       <p class="more muted" hidden></p>
     </section>
 
     <section id="updated" aria-labelledby="updated-heading" hidden>
       <h2 id="updated-heading">Hours played updated</h2>
       <ul class="rows"></ul>
+      <button type="button" class="show-all" hidden></button>
       <p class="more muted" hidden></p>
     </section>
 
@@ -158,6 +171,10 @@
   "use strict";
 
   var view = window.VglistView;
+
+  // How many added covers and updated rows show before "Show all".
+  var COLLAPSED_COVERS = 12;
+  var COLLAPSED_ROWS = 10;
 
   var message = document.getElementById("message");
   var results = document.getElementById("results");
@@ -183,8 +200,8 @@
     var updated = list(data.updated_games);
     var unmatched = list(data.unmatched_games);
 
-    fill("added", added.map(addedGame), data.added_count, "most-played");
-    fill("updated", updated.map(updatedGame), data.updated_count, "most-played");
+    fill("added", added.map(addedGame), data.added_count, "most-played", COLLAPSED_COVERS);
+    fill("updated", updated.map(updatedGame), data.updated_count, "most-played", COLLAPSED_ROWS);
     fill("unmatched", unmatched.map(unmatchedGame), data.unmatched_count, "first");
 
     document.getElementById("nothing").hidden = added.length + updated.length + unmatched.length > 0;
@@ -201,12 +218,35 @@
   }
 
   // Fills a section's list, hiding the section when it's empty and noting
-  // when the result listed fewer games than there were.
-  function fill(id, items, total, which) {
+  // when the result listed fewer games than there were. With a collapsedTo
+  // limit, only that many show until the user picks "Show all", so a big
+  // first import (up to 100 games per list) doesn't make a view thousands
+  // of pixels tall, especially on a phone.
+  function fill(id, items, total, which, collapsedTo) {
     var section = document.getElementById(id);
     var listElement = section.querySelector("ul");
     listElement.replaceChildren.apply(listElement, items);
     section.hidden = items.length === 0;
+    var showAll = section.querySelector(".show-all");
+    if (showAll) {
+      var collapsed = collapsedTo && items.length > collapsedTo + 2;
+      items.forEach(function (item, index) { item.hidden = Boolean(collapsed) && index >= collapsedTo; });
+      showAll.hidden = !collapsed;
+      if (collapsed) {
+        showAll.textContent = "Show all " + items.length.toLocaleString();
+        showAll.onclick = function () {
+          items.forEach(function (item) { item.hidden = false; });
+          showAll.hidden = true;
+          // Keep focus in place: move it to the first game that was hidden.
+          var firstNew = items[collapsedTo].querySelector(".name a[href]");
+          if (!firstNew) {
+            firstNew = items[collapsedTo];
+            firstNew.tabIndex = -1;
+          }
+          firstNew.focus();
+        };
+      }
+    }
     var more = section.querySelector(".more");
     more.hidden = !(total > items.length);
     if (!more.hidden) more.textContent = "Showing the " + which + " " + items.length.toLocaleString() + " of " + total.toLocaleString() + ".";
