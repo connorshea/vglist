@@ -16,7 +16,8 @@ module VglistMcp
       so convert other scales (e.g. 4/5 is 80) only when the user gives a score.
       Before adding a game, use search_games to find its ID, and confirm with the
       user when more than one game could match. Use list_platforms_and_stores to
-      turn platform and store names into IDs.
+      turn platform and store names into IDs. To work with a whole series, find
+      it with search_series, then list its games with list_series_games.
       To clear a field on a library entry, list it in update_library_entry's
       `clear` (never send null), and only when the user asked to clear or
       remove that value.
@@ -29,6 +30,8 @@ module VglistMcp
       Tools::SearchGames,
       Tools::GetGame,
       Tools::ListPlatformsAndStores,
+      Tools::SearchSeries,
+      Tools::ListSeriesGames,
       Tools::GetMyLibrary,
       Tools::AddGameToLibrary,
       Tools::UpdateLibraryEntry,

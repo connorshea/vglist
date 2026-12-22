@@ -79,7 +79,7 @@ RSpec.describe 'MCP server', type: :request do
 
     tools = mcp('tools/list')['result']['tools']
     expect(tools.pluck('name')).to contain_exactly(
-      'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
+      'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library',
       'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
     )
   end
@@ -174,6 +174,60 @@ RSpec.describe 'MCP server', type: :request do
       result = call_tool('list_platforms_and_stores', { query: 'switch' })['structuredContent']
       expect(result['platforms'].pluck('name')).to eq(['Nintendo Switch'])
       expect(result['stores']).to eq([])
+    end
+  end
+
+  describe 'search_series' do
+    it 'finds series by name with their game counts', :aggregate_failures do
+      mass_effect = create(:series, name: 'Mass Effect')
+      create(:series, name: 'Half-Life')
+      create_list(:game, 2, series: mass_effect)
+
+      series = call_tool('search_series', { query: 'mass' })['structuredContent']['series']
+      expect(series).to eq([{ 'id' => mass_effect.id, 'name' => 'Mass Effect', 'games_count' => 2 }])
+      expect(call_tool('search_series', { query: 'nothing like it' })['structuredContent']['series']).to eq([])
+    end
+
+    it 'caps the results at the limit' do
+      create(:series, name: 'Final Fantasy')
+      create(:series, name: 'Final Fantasy Tactics')
+
+      expect(call_tool('search_series', { query: 'final fantasy', limit: 1 })['structuredContent']['series'].size).to eq(1)
+    end
+  end
+
+  describe 'list_series_games' do
+    let(:series) { create(:series, name: 'Mass Effect') }
+    let!(:sequel) { create(:game, name: 'Mass Effect 2', series: series, release_date: Date.new(2010, 1, 26)) }
+    let!(:original) { create(:game, name: 'Mass Effect', series: series, release_date: Date.new(2007, 11, 20)) }
+    let!(:undated) { create(:game, name: 'Mass Effect 5', series: series, release_date: nil) }
+
+    before(:each) { create(:game, name: 'Not in the series') }
+
+    it 'lists the games in release order, undated last, and says which are in my library', :aggregate_failures do
+      create(:game_purchase, user: admin, game: sequel)
+
+      result = call_tool('list_series_games', { series_id: series.id })['structuredContent']
+      expect(result['series']).to eq('id' => series.id, 'name' => 'Mass Effect')
+      expect(result['total_count']).to eq(3)
+      expect(result['games'].pluck('id')).to eq([original.id, sequel.id, undated.id])
+      expect(result['games'].pluck('release_date')).to eq(['2007-11-20', '2010-01-26', nil])
+      expect(result['games'].pluck('in_my_library')).to eq([false, true, false])
+      expect(result['next_offset']).to be_nil
+    end
+
+    it 'paginates', :aggregate_failures do
+      first_page = call_tool('list_series_games', { series_id: series.id, limit: 2 })['structuredContent']
+      expect(first_page['games'].pluck('id')).to eq([original.id, sequel.id])
+      expect(first_page['next_offset']).to eq(2)
+
+      second_page = call_tool('list_series_games', { series_id: series.id, limit: 2, offset: 2 })['structuredContent']
+      expect(second_page['games'].pluck('id')).to eq([undated.id])
+      expect(second_page['next_offset']).to be_nil
+    end
+
+    it "errors for a series that doesn't exist" do
+      expect(call_tool('list_series_games', { series_id: 0 })).to include('isError' => true)
     end
   end
 
@@ -582,7 +636,7 @@ RSpec.describe 'MCP server', type: :request do
 
       it 'lists the same tools as for anyone else' do
         expect(mcp('tools/list')['result']['tools'].pluck('name')).to contain_exactly(
-          'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
+          'search_games', 'get_game', 'list_platforms_and_stores', 'search_series', 'list_series_games', 'get_my_library',
           'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
         )
       end
@@ -598,6 +652,10 @@ RSpec.describe 'MCP server', type: :request do
 
         search = call_tool('search_games', { query: other_entry.game.name })['structuredContent']['games']
         expect(search.find { |result| result['id'] == other_entry.game_id }).to include('in_my_library' => false)
+
+        other_entry.game.update!(series: create(:series))
+        series_games = call_tool('list_series_games', { series_id: other_entry.game.series_id })['structuredContent']['games']
+        expect(series_games.find { |result| result['id'] == other_entry.game_id }).to include('in_my_library' => false)
       end
 
       it "can't change or remove another user's entry", :aggregate_failures do
