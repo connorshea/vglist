@@ -400,6 +400,29 @@ export interface UpdateGameMutation {
   updateGame: { game: { id: string; name: string } } | null;
 }
 
+export type ApproveMcpAuthorizationMutationVariables = Exact<{
+  clientId: string;
+  redirectUri: string;
+  responseType: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  state?: string | null | undefined;
+  resource?: string | null | undefined;
+  approve: boolean;
+}>;
+
+export interface ApproveMcpAuthorizationMutation {
+  approveMcpAuthorization: { redirectUrl: string | null; errors: Array<string> } | null;
+}
+
+export type DisconnectMcpConnectionMutationVariables = Exact<{
+  id: string;
+}>;
+
+export interface DisconnectMcpConnectionMutation {
+  disconnectMcpConnection: { disconnected: boolean } | null;
+}
+
 export type PasskeyAuthenticationOptionsMutationVariables = Exact<{ [key: string]: never }>;
 
 export interface PasskeyAuthenticationOptionsMutation {
@@ -2202,5 +2225,14 @@ export interface GetCurrentUserPasskeysQuery {
       lastUsedAt: string | null;
       createdAt: string;
     }> | null;
+  } | null;
+}
+
+export type GetCurrentUserMcpConnectedAppsQueryVariables = Exact<{ [key: string]: never }>;
+
+export interface GetCurrentUserMcpConnectedAppsQuery {
+  currentUser: {
+    id: string;
+    mcpConnectedApps: Array<{ id: string; clientName: string; lastUsedAt: string | null; createdAt: string }> | null;
   } | null;
 }

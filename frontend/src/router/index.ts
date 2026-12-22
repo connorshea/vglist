@@ -347,8 +347,23 @@ const router = createRouter({
           name: "settingsExport",
           component: () => import("@/pages/settings/ExportSettings.vue"),
           meta: { title: "Export Library" }
+        },
+        {
+          path: "mcp",
+          name: "settingsMcp",
+          component: () => import("@/pages/settings/McpSettings.vue"),
+          meta: { title: "MCP Settings", requiresAdmin: true }
         }
       ]
+    },
+
+    // OAuth consent page for connecting claude.ai to the MCP server. The API's
+    // authorization server metadata points here; see app/services/mcp_oauth.rb.
+    {
+      path: "/oauth/authorize",
+      name: "oauthAuthorize",
+      component: () => import("@/pages/oauth/OauthAuthorizePage.vue"),
+      meta: { title: "Connect to vglist", requiresAuth: true }
     },
 
     // Admin

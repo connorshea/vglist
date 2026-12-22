@@ -16,14 +16,23 @@
 </template>
 
 <script setup lang="ts">
-import { Download, Mail, Upload, User } from "@lucide/vue";
+import { computed } from "vue";
+import { Download, Mail, Plug, Upload, User } from "@lucide/vue";
+import { useAuthStore } from "@/stores/auth";
 
-const sections = [
+const authStore = useAuthStore();
+
+const baseSections = [
   { name: "settingsProfile", label: "Profile", icon: User },
   { name: "settingsAccount", label: "Account", icon: Mail },
   { name: "settingsImport", label: "Import", icon: Upload },
   { name: "settingsExport", label: "Export", icon: Download }
 ] as const;
+
+// The MCP server is admin-only for now (McpPolicy on the server).
+const sections = computed(() =>
+  authStore.isAdmin ? [...baseSections, { name: "settingsMcp", label: "MCP", icon: Plug } as const] : baseSections
+);
 </script>
 
 <style scoped>
@@ -83,7 +92,8 @@ const sections = [
   max-width: 720px;
 }
 
-/* On narrow screens the rail sits above the content as a row of four tabs. */
+/* On narrow screens the rail sits above the content as a row of tabs (four,
+   or five with the admin-only MCP tab). */
 @media (max-width: 768px) {
   .settings-split {
     gap: 16px;
@@ -94,7 +104,8 @@ const sections = [
     flex-basis: 100%;
     max-width: none;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     gap: 4px;
   }
 

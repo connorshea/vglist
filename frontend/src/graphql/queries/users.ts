@@ -281,3 +281,19 @@ export const GET_CURRENT_USER_PASSKEYS = gql`
     }
   }
 `;
+
+// MCP clients (claude.ai) connected to the signed-in user's account, for
+// Settings › MCP.
+export const GET_CURRENT_USER_MCP_CONNECTED_APPS = gql`
+  query GetCurrentUserMcpConnectedApps {
+    currentUser {
+      id
+      mcpConnectedApps {
+        id
+        clientName
+        lastUsedAt
+        createdAt
+      }
+    }
+  }
+`;
