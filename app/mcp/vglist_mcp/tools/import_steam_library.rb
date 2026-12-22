@@ -44,6 +44,8 @@ module VglistMcp
           unmatched_games: unmatched.first(MAX_LISTED_GAMES).map { |game| { name: game.name, steam_app_id: game.steam_id } },
           lists_truncated_to: MAX_LISTED_GAMES
         )
+      rescue SteamImportService::AlreadyRunningError
+        failure("A Steam import is already running for your account. Wait for it to finish, then check get_my_library instead of starting another one.")
       rescue SteamImportService::NoGamesError
         failure("Couldn't find any games in your Steam library. Make sure your Steam profile and game details are public.")
       rescue SteamImportService::Error
