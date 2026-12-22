@@ -78,14 +78,14 @@ RSpec.describe 'MCP server', type: :request do
     tools = mcp('tools/list')['result']['tools']
     expect(tools.pluck('name')).to contain_exactly(
       'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
-      'add_game_to_library', 'update_library_entry', 'remove_game_from_library'
+      'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
     )
   end
 
   it 'marks the tools that overwrite or delete data as destructive, so assistants can ask first' do
     tools = mcp('tools/list')['result']['tools']
     expect(tools.select { |tool| tool.dig('annotations', 'destructiveHint') }.pluck('name')).to contain_exactly(
-      'update_library_entry', 'remove_game_from_library'
+      'update_library_entry', 'remove_game_from_library', 'import_steam_library'
     )
   end
 
@@ -274,6 +274,85 @@ RSpec.describe 'MCP server', type: :request do
     end
   end
 
+  describe 'import_steam_library' do
+    let(:steam_games) do
+      [
+        { appid: 10, name: 'Counter-Strike', playtime_forever: 600, img_icon_url: 'abc' },
+        { appid: 20, name: 'Team Fortress Classic', playtime_forever: 120, img_icon_url: 'def' },
+        { appid: 99, name: 'Unknown Game', playtime_forever: 30, img_icon_url: 'ghi' }
+      ]
+    end
+    let(:counter_strike) { create(:game, name: 'Counter-Strike') }
+    let(:team_fortress) { create(:game, name: 'Team Fortress Classic') }
+
+    around(:each) do |example|
+      with_environment('STEAM_WEB_API_KEY' => 'foo') { example.run }
+    end
+
+    before(:each) do
+      create(:steam_app_id, app_id: 10, game: counter_strike)
+      create(:steam_app_id, app_id: 20, game: team_fortress)
+      stub_request(:get, /api\.steampowered\.com/).to_return(status: 200, body: { response: { games: steam_games } }.to_json)
+    end
+
+    context 'with a connected Steam account' do
+      let!(:external_account) do
+        create(:external_account, user: admin, steam_profile_url: 'https://steamcommunity.com/id/secret-steam-name/')
+      end
+      let!(:existing_entry) { create(:game_purchase, user: admin, game: team_fortress, hours_played: 1) }
+
+      it 'adds new games and updates hours played by default', :aggregate_failures do
+        result = call_tool('import_steam_library')
+        content = result['structuredContent']
+
+        expect(result['isError']).to be(false)
+        expect(content).to include('added_count' => 1, 'updated_count' => 1, 'unmatched_count' => 1)
+        expect(content['added_games']).to contain_exactly(include('id' => counter_strike.id, 'hours_played' => 10.0))
+        expect(content['updated_games']).to contain_exactly(include('id' => team_fortress.id, 'hours_played' => 2.0))
+        expect(content['unmatched_games']).to eq([{ 'name' => 'Unknown Game', 'steam_app_id' => 99 }])
+        expect(existing_entry.reload.hours_played).to eq(2)
+      end
+
+      it 'keeps existing hours played when update_hours_played is false', :aggregate_failures do
+        result = call_tool('import_steam_library', { update_hours_played: false })
+
+        expect(result['structuredContent']).to include('added_count' => 1, 'updated_count' => 0)
+        expect(existing_entry.reload.hours_played).to eq(1)
+      end
+
+      it 'never exposes the Steam account', :aggregate_failures do
+        tools = mcp('tools/list')['result']['tools']
+        result = call_tool('import_steam_library')
+
+        [tools.to_json, result.to_json].each do |json|
+          expect(json).not_to include('secret-steam-name')
+          expect(json).not_to include(external_account.steam_id.to_s)
+        end
+      end
+
+      it "returns an error when Steam doesn't return any games" do
+        stub_request(:get, /api\.steampowered\.com/).to_return(status: 200, body: { response: {} }.to_json)
+
+        expect(call_tool('import_steam_library')).to include('isError' => true)
+      end
+
+      it 'returns an error when the Steam API fails' do
+        stub_request(:get, /api\.steampowered\.com/).to_return(status: 500)
+
+        expect(call_tool('import_steam_library')).to include('isError' => true)
+      end
+    end
+
+    it "returns an error without calling Steam when the user hasn't connected Steam", :aggregate_failures do
+      result = call_tool('import_steam_library')
+
+      expect(result['isError']).to be(true)
+      expect(result['content'].first['text']).to include("haven't connected a Steam account")
+      expect(a_request(:get, /api\.steampowered\.com/)).not_to have_been_made
+      expect(admin.game_purchases.count).to eq(0)
+    end
+  end
+
   # Admins and moderators get no extra powers through MCP: every tool works on
   # the signed-in user's own library, exactly as it would for a member. The
   # moderator and member cases stub McpPolicy so these keep holding once the
@@ -290,7 +369,7 @@ RSpec.describe 'MCP server', type: :request do
       it 'lists the same tools as for anyone else' do
         expect(mcp('tools/list')['result']['tools'].pluck('name')).to contain_exactly(
           'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
-          'add_game_to_library', 'update_library_entry', 'remove_game_from_library'
+          'add_game_to_library', 'update_library_entry', 'remove_game_from_library', 'import_steam_library'
         )
       end
 

@@ -26,7 +26,8 @@ module VglistMcp
       Tools::GetMyLibrary,
       Tools::AddGameToLibrary,
       Tools::UpdateLibraryEntry,
-      Tools::RemoveGameFromLibrary
+      Tools::RemoveGameFromLibrary,
+      Tools::ImportSteamLibrary
     ].freeze
 
     def self.build(user:)
