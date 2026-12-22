@@ -5,7 +5,7 @@ module VglistMcp
     class UpdateLibraryEntry < Base
       tool_name 'update_library_entry'
       title 'Update a game in my library'
-      description "Change a game that's already in your vglist library. Only the fields you pass change; everything else stays as it is. Only pass what the user explicitly asked to change, and never make up a rating. To remove a value, list the field in `clear`, but only when the user asked to clear or remove that value; never send null. platform_ids and store_ids replace the whole list; an empty list clears them. This tool can't set the review."
+      description "Change a game that's already in your vglist library. Only the fields you pass change; everything else stays as it is. Only pass what the user explicitly asked to change, and never make up a rating. To remove a value, list the field in `clear`, but only when the user asked to clear or remove that value; never send null. platform_ids and store_ids replace the whole list; an empty list clears them. This tool can't set the review. Once you've finished adding and updating games, call show_library_changes once to show the user what changed."
       input_schema(
         properties: {
           game_id: { type: 'integer', description: 'The vglist game ID of the library entry to change.' },
