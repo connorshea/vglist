@@ -364,8 +364,14 @@
     elements.pager.hidden = true;
   }
 
+  function setLoading(value) {
+    loading = value;
+    elements.games.setAttribute("aria-busy", String(value));
+    if (value) elements.summary.textContent = "Loading…";
+  }
+
   function showResult(result) {
-    loading = false;
+    setLoading(false);
     var data = result && result.structuredContent;
     if (!result || result.isError || !data || !Array.isArray(data.entries)) {
       showMessage(errorText(result) || "The library didn't load.");
@@ -399,8 +405,13 @@
     elements.pager.hidden = !paged;
     if (paged) {
       elements.range.textContent = (offset + 1) + "–" + (offset + page.entries.length) + " of " + total;
-      elements.previous.disabled = loading || offset === 0 || !hasHostTools;
-      elements.next.disabled = loading || page.next_offset == null || !hasHostTools;
+      var focused = document.activeElement;
+      elements.previous.disabled = offset === 0 || !hasHostTools;
+      elements.next.disabled = page.next_offset == null || !hasHostTools;
+      // Reaching the first or last page disables the button that got there,
+      // which would drop keyboard focus to the page, so move it across.
+      if (focused === elements.next && elements.next.disabled) elements.previous.focus();
+      if (focused === elements.previous && elements.previous.disabled) elements.next.focus();
     }
   }
 
@@ -548,16 +559,16 @@
     // Only the latest request's answer is shown, so a slow answer to an
     // earlier filter can't replace a newer one.
     var ticket = ++loadCount;
-    loading = true;
-    elements.summary.textContent = "Loading…";
-    render();
+    // The buttons stay enabled while loading (their handlers wait), so
+    // keyboard focus stays on the one that was pressed.
+    setLoading(true);
     request("tools/call", { name: "get_my_library", arguments: query })
       .then(function (result) {
         if (ticket === loadCount) showResult(result);
       })
       .catch(function (error) {
         if (ticket !== loadCount) return;
-        loading = false;
+        setLoading(false);
         showMessage("The library didn't load: " + error.message);
       });
   }
@@ -582,12 +593,13 @@
     load({ sort: elements.sort.value, offset: undefined });
   });
   elements.previous.addEventListener("click", function () {
+    if (loading) return;
     // Not the current page's length: the last page can be short.
     var limit = query.limit || DEFAULT_LIMIT;
     load({ offset: Math.max(0, (query.offset || 0) - limit) || undefined });
   });
   elements.next.addEventListener("click", function () {
-    if (page.next_offset != null) load({ offset: page.next_offset });
+    if (!loading && page.next_offset != null) load({ offset: page.next_offset });
   });
 
   // Start up: handshake, then wait for the tool result.
