@@ -18,7 +18,7 @@ gem 'puma', '~> 8.2'
 gem 'devise', '~> 5.0'
 
 # JWT for stateless API authentication with the Vue SPA frontend.
-gem 'jwt', '~> 3.4'
+gem 'jwt', '~> 3.5'
 
 # WebAuthn relying party, for passkey sign-in.
 gem 'webauthn', '~> 3.5'
