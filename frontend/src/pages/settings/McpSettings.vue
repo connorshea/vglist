@@ -3,8 +3,9 @@
     <section class="set-card" aria-labelledby="mcp-connect-heading">
       <h2 id="mcp-connect-heading" class="set-card-title">Connect an AI assistant</h2>
       <p class="set-card-desc">
-        Let an assistant like Claude or ChatGPT search vglist and manage your library for you, e.g. "add Hollow Knight
-        to my library as completed, 40 hours". It can only see and change your own library, and it never writes reviews.
+        Let an assistant add or edit games in your library so you can interact via voice or add games based on a photo
+        of your physical library. It cannot write reviews for you or do anything other than search for games and modify
+        your library.
       </p>
 
       <div class="mcp-client-tabs" role="tablist" aria-label="Assistant">
