@@ -34,8 +34,9 @@
         </li>
       </ul>
       <p class="oauth-note">
-        Only allow this if you just started connecting vglist from your own Claude account. Someone who sends you this
-        link could otherwise connect your library to their Claude. You can disconnect it at any time in Settings › MCP.
+        Only allow this if you just started connecting vglist from your own {{ clientName }} account. Someone who sends
+        you this link could otherwise connect your library to their {{ clientName }}. You can disconnect it at any time
+        in Settings › MCP.
       </p>
     </template>
 
@@ -95,8 +96,10 @@ function hostOf(url: string | undefined): string | undefined {
 }
 
 const redirectHost = hostOf(request.redirectUri);
-// The server only accepts claude.ai's client IDs (McpOauth), so name it.
-const clientName = hostOf(request.clientId) === "claude.ai" ? "Claude" : "An app";
+// The server only accepts these apps' client IDs (McpOauth::CLIENTS), so name them.
+const CLIENT_NAMES: Record<string, string> = { "claude.ai": "Claude", "chatgpt.com": "ChatGPT" };
+const clientHost = hostOf(request.clientId);
+const clientName = (clientHost && CLIENT_NAMES[clientHost]) || "An app";
 
 const missingParams = !request.clientId || !request.redirectUri || !request.responseType || !request.codeChallenge;
 
@@ -106,7 +109,7 @@ const submitting = ref<"approve" | "decline" | null>(null);
 
 const problem = computed(() => {
   if (missingParams) {
-    return "This link is missing some details. Start connecting again from Claude.";
+    return "This link is missing some details. Start connecting again from the app.";
   }
   if (!authStore.isAdmin) {
     return "The vglist MCP server is only available to admins right now.";
@@ -139,7 +142,7 @@ async function answer(approve: boolean) {
       window.location.assign(result.redirectUrl);
       return;
     }
-    serverError.value = result?.errors.join(" ") || "Something went wrong. Try again from Claude.";
+    serverError.value = result?.errors.join(" ") || "Something went wrong. Try again from the app.";
   } catch (e) {
     serverError.value = extractGqlError(e);
   }

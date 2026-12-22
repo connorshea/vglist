@@ -60,6 +60,19 @@ describe("OauthAuthorizePage", () => {
     expect(buttons(wrapper)).toEqual(["Allow", "Cancel"]);
   });
 
+  it("names ChatGPT", () => {
+    mockRoute.query = {
+      ...validQuery,
+      client_id: "https://chatgpt.com/oauth/client.json",
+      redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect"
+    };
+    const wrapper = mount(OauthAuthorizePage, mountOptions);
+
+    expect(wrapper.get("h1").text()).toBe("Connect ChatGPT to vglist");
+    expect(wrapper.text()).toContain("sent back to chatgpt.com");
+    expect(wrapper.text()).toContain("your own ChatGPT account");
+  });
+
   it("approves and redirects back to Claude", async () => {
     mockRequest.mockResolvedValue({
       approveMcpAuthorization: { redirectUrl: "https://claude.ai/api/mcp/auth_callback?code=vglc_1", errors: [] }
