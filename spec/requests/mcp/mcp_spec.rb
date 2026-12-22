@@ -255,6 +255,17 @@ RSpec.describe 'MCP server', type: :request do
       expect(result).to include('added_at' => entry.created_at.iso8601, 'updated_at' => entry.reload.updated_at.iso8601)
     end
 
+    it "returns each game's cover, or null when it has none", :aggregate_failures do
+      with_cover = create(:game_purchase, user: admin, game: create(:game_with_cover, name: 'A'))
+      with_cover.game.cover.blob.update!(metadata: { 'width' => 600, 'height' => 900, 'analyzed' => true })
+      create(:game_purchase, user: admin, game: create(:game, name: 'B'))
+
+      entries = call_tool('get_my_library')['structuredContent']['entries']
+      expect(entries.first['game']['cover']).to include('width' => 600, 'height' => 900)
+      expect(entries.first['game']['cover']['url']).to start_with('http://www.example.com/rails/active_storage/')
+      expect(entries.second['game']['cover']).to be_nil
+    end
+
     it 'filters and paginates' do
       create_list(:game_purchase, 3, user: admin, completion_status: :completed)
       create(:game_purchase, user: admin, completion_status: :dropped)

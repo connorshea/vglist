@@ -69,6 +69,10 @@ module VglistMcp
       # list, and the replay count can be reset to 0.
       CLEARABLE_PROPERTIES = %w[completion_status rating hours_played start_date completion_date].freeze
 
+      # What library_entry reads, so a page of entries doesn't load each
+      # game, cover, platform, and store with its own query.
+      ENTRY_PRELOADS = [:platforms, :stores, { game: AttachmentPreloads::COVER }].freeze
+
       class << self
         def frontend_url
           ENV.fetch('FRONTEND_URL', 'http://localhost:5173')
@@ -117,7 +121,12 @@ module VglistMcp
         # The review is read-only: no tool can set, edit, or clear it.
         def library_entry(game_purchase, include_review: false)
           entry = {
-            game: { id: game_purchase.game.id, name: game_purchase.game.name, url: game_url(game_purchase.game) },
+            game: {
+              id: game_purchase.game.id,
+              name: game_purchase.game.name,
+              url: game_url(game_purchase.game),
+              cover: cover(game_purchase.game)
+            },
             completion_status: game_purchase.completion_status,
             rating: game_purchase.rating,
             hours_played: game_purchase.hours_played&.to_f,
@@ -132,6 +141,26 @@ module VglistMcp
           }
           entry[:review] = game_purchase.comments.presence if include_review
           entry
+        end
+
+        # The game's small cover (at most 200x300), or nil when it has none.
+        # width and height are the original image's, which every size keeps
+        # the shape of, so a view can reserve the right space before the image
+        # loads. They're nil until Active Storage has analyzed the upload.
+        def cover(game)
+          image = game.sized_cover(:small)
+          return nil if image.nil?
+
+          metadata = game.cover.blob.metadata
+          {
+            url: image.url,
+            width: positive_integer(metadata['width']),
+            height: positive_integer(metadata['height'])
+          }
+        end
+
+        def positive_integer(value)
+          value.is_a?(Integer) && value.positive? ? value : nil
         end
 
         # Turn tool arguments into GamePurchase attributes. Only keys the
@@ -174,7 +203,7 @@ module VglistMcp
         end
 
         def preload_entry(game_purchase)
-          GamePurchase.includes(:game, :platforms, :stores).find(game_purchase.id)
+          GamePurchase.includes(*ENTRY_PRELOADS).find(game_purchase.id)
         end
       end
     end

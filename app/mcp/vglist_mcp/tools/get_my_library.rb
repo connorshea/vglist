@@ -13,7 +13,7 @@ module VglistMcp
 
       tool_name 'get_my_library'
       title 'Get my library'
-      description 'List games in your own vglist library, with completion status, rating, hours played, dates, platforms, stores, and whether you wrote a review (has_review; get_game returns the review itself), when each was added (added_at), and when each last changed (updated_at). updated_at is when the entry was last edited, such as a status, rating, or hours change from the user or a Steam import, not when the game was last played; changing only platforms or stores does not move it. Filter by name, platform, or one or more completion statuses (for example, everything paused or in progress in one call). Paginated: pass next_offset back as offset to get the next page.'
+      description 'List games in your own vglist library, with cover images, completion status, rating, hours played, dates, platforms, stores, and whether you wrote a review (has_review; get_game returns the review itself), when each was added (added_at), and when each last changed (updated_at). updated_at is when the entry was last edited, such as a status, rating, or hours change from the user or a Steam import, not when the game was last played; changing only platforms or stores does not move it. Filter by name, platform, or one or more completion statuses (for example, everything paused or in progress in one call). Paginated: pass next_offset back as offset to get the next page.'
       input_schema(
         properties: {
           search: { type: 'string', maxLength: 200, description: 'Only games whose name contains this.' },
@@ -42,7 +42,7 @@ module VglistMcp
 
         scope = SORTS.fetch(sort)
         entries = scope ? entries.public_send(scope) : entries.order(created_at: :desc, id: :desc)
-        page = entries.includes(:game, :platforms, :stores).offset(offset).limit(limit).to_a
+        page = entries.includes(*ENTRY_PRELOADS).offset(offset).limit(limit).to_a
         next_offset = offset + page.size
 
         success(
