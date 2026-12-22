@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# An MCP client (claude.ai) that a user has connected to their account with
+# An MCP client (claude.ai or ChatGPT) that a user has connected to their account with
 # OAuth. See McpOauth for the protocol side.
 #
 # A grant starts out holding a single-use authorization code. Redeeming the
@@ -136,8 +136,7 @@ class McpGrant < ApplicationRecord
 
   # A readable name for the client, for the Settings page.
   def client_name
-    host = URI.parse(client_id).host
-    host == 'claude.ai' ? 'Claude' : host
+    McpOauth.client_for(client_id)&.fetch(:name) || URI.parse(client_id).host || client_id
   rescue URI::InvalidURIError
     client_id
   end

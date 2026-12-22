@@ -62,7 +62,7 @@ class User < ApplicationRecord
   # Passkeys the user can sign in with.
   has_many :webauthn_credentials, dependent: :delete_all
   has_many :webauthn_challenges, dependent: :delete_all
-  # MCP clients (claude.ai) connected with OAuth.
+  # MCP clients (claude.ai, ChatGPT) connected with OAuth.
   has_many :mcp_grants, dependent: :delete_all
 
   # Only use one of the pre-set sizes for these images.

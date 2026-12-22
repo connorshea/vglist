@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-# The smallest OAuth 2.1 authorization server that lets claude.ai connect to
-# the MCP server at /mcp, following MCP's authorization spec.
+# The smallest OAuth 2.1 authorization server that lets claude.ai and ChatGPT
+# connect to the MCP server at /mcp, following MCP's authorization spec.
 #
-# - Claude finds us through the Protected Resource Metadata (RFC 9728) and
+# - Clients find us through the Protected Resource Metadata (RFC 9728) and
 #   Authorization Server Metadata (RFC 8414) documents below.
 # - Clients identify themselves with a Client ID Metadata Document URL. We
-#   don't fetch it: only claude.ai's client IDs and its one callback URL are
-#   accepted, so a code can only ever be sent back to claude.ai.
+#   don't fetch it: only the client IDs in CLIENTS are accepted, each only
+#   with its own callback URLs, so a code can only ever go back to that app.
 # - The consent page is the SPA's /oauth/authorize route, which approves the
 #   request through the approveMcpAuthorization mutation (the SPA's JWT lives
 #   in localStorage, so the API can't render the page itself).
@@ -15,9 +15,23 @@
 module McpOauth
   SCOPE = 'library'
 
-  # claude.ai on the web, desktop, and mobile all use this callback.
-  REDIRECT_URIS = %w[https://claude.ai/api/mcp/auth_callback].freeze
-  CLIENT_ID_HOSTS = %w[claude.ai].freeze
+  # The apps that can connect, by the host of their client ID URL.
+  # - claude.ai on the web, desktop, and mobile all use one callback.
+  # - ChatGPT uses the stable callback for servers that send `iss` (we do),
+  #   or a per-app one: https://developers.openai.com/plugins/build/auth
+  CLIENTS = {
+    'claude.ai' => {
+      name: 'Claude',
+      redirect_uris: [%r{\Ahttps://claude\.ai/api/mcp/auth_callback\z}]
+    },
+    'chatgpt.com' => {
+      name: 'ChatGPT',
+      redirect_uris: [
+        %r{\Ahttps://chatgpt\.com/connector_platform_oauth_redirect\z},
+        %r{\Ahttps://chatgpt\.com/connector/oauth/[A-Za-z0-9_-]+\z}
+      ]
+    }
+  }.freeze
 
   module_function
 
@@ -66,7 +80,7 @@ module McpOauth
       response_modes_supported: ['query'],
       grant_types_supported: %w[authorization_code refresh_token],
       code_challenge_methods_supported: ['S256'],
-      # Public clients only; Claude needs "none" to pick CIMD.
+      # Public clients only; Claude and ChatGPT need "none" to pick CIMD.
       token_endpoint_auth_methods_supported: ['none'],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true
@@ -75,8 +89,9 @@ module McpOauth
 
   # Why an authorization request can't be approved, or nil if it can.
   def authorization_request_error(client_id:, redirect_uri:, response_type:, code_challenge:, code_challenge_method:, resource: nil)
-    return 'Unknown client.' unless allowed_client_id?(client_id)
-    return 'That redirect URL is not allowed.' unless REDIRECT_URIS.include?(redirect_uri)
+    client = client_for(client_id)
+    return 'Unknown client.' unless client
+    return 'That redirect URL is not allowed.' unless client[:redirect_uris].any? { |pattern| pattern.match?(redirect_uri.to_s) }
     return 'Only the authorization code flow is supported.' unless response_type == 'code'
     return 'A PKCE S256 code challenge is required.' unless code_challenge_method == 'S256' && valid_code_challenge?(code_challenge)
     return 'That resource is not this MCP server.' unless resource.blank? || resource == resource_url
@@ -84,11 +99,14 @@ module McpOauth
     nil
   end
 
-  def allowed_client_id?(client_id)
+  # The CLIENTS entry for an HTTPS client ID URL, or nil.
+  def client_for(client_id)
     uri = URI.parse(client_id.to_s)
-    uri.is_a?(URI::HTTPS) && CLIENT_ID_HOSTS.include?(uri.host) && uri.path.present?
+    return unless uri.is_a?(URI::HTTPS) && uri.path.present? && uri.userinfo.nil? && uri.port == 443
+
+    CLIENTS[uri.host]
   rescue URI::InvalidURIError
-    false
+    nil
   end
 
   # A base64url SHA-256 digest is 43 characters.

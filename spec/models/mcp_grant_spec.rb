@@ -104,5 +104,9 @@ RSpec.describe McpGrant, type: :model do
     it 'names claude.ai clients Claude' do
       expect(build(:mcp_grant).client_name).to eq('Claude')
     end
+
+    it 'names chatgpt.com clients ChatGPT' do
+      expect(build(:mcp_grant, client_id: 'https://chatgpt.com/oauth/client.json').client_name).to eq('ChatGPT')
+    end
   end
 end

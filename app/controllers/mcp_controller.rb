@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# The MCP server (Model Context Protocol), for connecting vglist to claude.ai.
+# The MCP server (Model Context Protocol), for connecting vglist to claude.ai
+# and ChatGPT.
 # It's never public: every request, including `initialize` and `tools/list`,
 # needs an OAuth access token from McpOauthController, and only users allowed
 # by McpPolicy (admins, for now) can get one or use one.
@@ -62,7 +63,7 @@ class McpController < ApplicationController
   end
 
   # Missing, expired, or revoked tokens get a 401 that points at the
-  # Protected Resource Metadata, which is how Claude starts the OAuth flow.
+  # Protected Resource Metadata, which is how clients start the OAuth flow.
   def authenticate_mcp_client!
     return if mcp_grant
 

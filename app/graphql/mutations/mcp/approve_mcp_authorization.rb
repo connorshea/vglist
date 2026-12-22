@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class Mutations::Mcp::ApproveMcpAuthorization < Mutations::BaseMutation
-  description "Answer an MCP client's (claude.ai's) OAuth authorization request from the consent page. Returns the URL to send the browser back to, with an authorization code if the user approved. Only admins can use the MCP server for now."
+  description "Answer an MCP client's (claude.ai's or ChatGPT's) OAuth authorization request from the consent page. Returns the URL to send the browser back to, with an authorization code if the user approved. Only admins can use the MCP server for now."
 
   argument :client_id, String, required: true, description: "The `client_id` query parameter of the authorization request."
   argument :redirect_uri, String, required: true, description: "The `redirect_uri` query parameter."

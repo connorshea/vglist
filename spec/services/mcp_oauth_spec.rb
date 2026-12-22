@@ -20,9 +20,23 @@ RSpec.describe McpOauth do
       expect(described_class.authorization_request_error(**valid, resource: nil)).to be_nil
     end
 
-    it 'rejects other clients and redirect URIs' do
+    it 'accepts a request from ChatGPT on either of its callbacks' do
+      chatgpt = valid.merge(client_id: 'https://chatgpt.com/oauth/client.json', redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect')
+      expect(described_class.authorization_request_error(**chatgpt)).to be_nil
+      expect(described_class.authorization_request_error(**chatgpt, client_id: 'https://chatgpt.com/oauth/cb_123/client.json', redirect_uri: 'https://chatgpt.com/connector/oauth/cb_123')).to be_nil
+    end
+
+    it "only sends each app's codes to its own callbacks" do
+      expect(described_class.authorization_request_error(**valid, redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect')).to eq('That redirect URL is not allowed.')
+      expect(described_class.authorization_request_error(**valid, client_id: 'https://chatgpt.com/oauth/client.json')).to eq('That redirect URL is not allowed.')
+      expect(described_class.authorization_request_error(**valid, client_id: 'https://chatgpt.com/oauth/client.json', redirect_uri: 'https://chatgpt.com/connector/oauth/../evil')).to eq('That redirect URL is not allowed.')
+    end
+
+    it 'rejects other clients and redirect URIs', :aggregate_failures do
       expect(described_class.authorization_request_error(**valid, client_id: 'https://evil.example/client')).to eq('Unknown client.')
       expect(described_class.authorization_request_error(**valid, client_id: 'http://claude.ai/client')).to eq('Unknown client.')
+      expect(described_class.authorization_request_error(**valid, client_id: 'https://claude.ai:8443/client')).to eq('Unknown client.')
+      expect(described_class.authorization_request_error(**valid, client_id: 'https://chatgpt.com.evil.example/client.json')).to eq('Unknown client.')
       expect(described_class.authorization_request_error(**valid, redirect_uri: 'http://localhost:1234/callback')).to eq('That redirect URL is not allowed.')
     end
 

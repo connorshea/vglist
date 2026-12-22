@@ -50,7 +50,7 @@ module Types
     field :rename_passkey, mutation: Mutations::Passkeys::RenamePasskey
     field :delete_passkey, mutation: Mutations::Passkeys::DeletePasskey
 
-    # MCP server (claude.ai) mutations
+    # MCP server (claude.ai, ChatGPT) mutations
     field :approve_mcp_authorization, mutation: Mutations::Mcp::ApproveMcpAuthorization
     field :disconnect_mcp_connection, mutation: Mutations::Mcp::DisconnectMcpConnection
 
