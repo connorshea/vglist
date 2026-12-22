@@ -96,6 +96,21 @@ RSpec.describe 'MCP server', type: :request do
       expect(games.pluck('name')).to include('Hollow Knight', 'Hollow Knight: Silksong')
       expect(games.find { |game| game['id'] == owned.id }['in_my_library']).to be(true)
     end
+
+    it 'filters by platform and release year', :aggregate_failures do
+      switch = create(:platform, name: 'Nintendo Switch')
+      on_switch = create(:game, name: 'Hollow Knight', release_date: Date.new(2018, 6, 12), platforms: [switch])
+      create(:game, name: 'Hollow Knight: Silksong', release_date: Date.new(2025, 9, 4))
+
+      by_platform = call_tool('search_games', { query: 'hollow knight', platform_id: switch.id })['structuredContent']['games']
+      expect(by_platform.pluck('id')).to eq([on_switch.id])
+
+      by_year = call_tool('search_games', { query: 'hollow knight', release_year: 2025 })['structuredContent']['games']
+      expect(by_year.pluck('name')).to eq(['Hollow Knight: Silksong'])
+
+      expect(call_tool('search_games', { query: 'hollow knight', platform_id: switch.id, release_year: 2025 })['structuredContent']['games']).to eq([])
+      expect(call_tool('search_games', { query: 'hollow knight', platform_id: 0 })['isError']).to be(true)
+    end
   end
 
   describe 'get_game' do
