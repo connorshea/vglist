@@ -1,5 +1,7 @@
 <template>
   <div>
+    <McpExamples />
+
     <section class="set-card" aria-labelledby="mcp-connect-heading">
       <h2 id="mcp-connect-heading" class="set-card-title">Connect an AI assistant</h2>
       <p class="set-card-desc">
@@ -149,6 +151,7 @@
 import { computed, ref } from "vue";
 import { ExternalLink, Unplug } from "@lucide/vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import McpExamples from "./McpExamples.vue";
 import McpServerUrl from "./McpServerUrl.vue";
 import { gqlClient } from "@/graphql/client";
 import { useQuery } from "@/composables/useGraphQL";
