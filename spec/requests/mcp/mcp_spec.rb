@@ -69,9 +69,10 @@ RSpec.describe 'MCP server', type: :request do
     end
   end
 
-  it 'initializes and lists exactly the library tools' do
+  it 'initializes and lists exactly the library tools', :aggregate_failures do
     result = mcp('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })['result']
     expect(result['serverInfo']['name']).to eq('vglist')
+    expect(result['capabilities']).to eq('tools' => {})
     expect(result['instructions']).to include('Only pass values the user explicitly gave you')
 
     tools = mcp('tools/list')['result']['tools']

@@ -36,6 +36,8 @@ module VglistMcp
         version: '1.0.0',
         website_url: Tools::Base.frontend_url,
         instructions: INSTRUCTIONS,
+        # The gem advertises prompts, resources, and logging too by default.
+        capabilities: { tools: {} },
         tools: TOOLS,
         server_context: { user: user }
       )
