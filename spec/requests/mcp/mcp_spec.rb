@@ -632,9 +632,22 @@ RSpec.describe 'MCP server', type: :request do
         expect(result['isError']).to be(false)
         expect(content).to include('added_count' => 1, 'updated_count' => 1, 'unmatched_count' => 1)
         expect(content['added_games']).to contain_exactly(include('id' => counter_strike.id, 'hours_played' => 10.0))
-        expect(content['updated_games']).to contain_exactly(include('id' => team_fortress.id, 'hours_played' => 2.0))
+        expect(content['updated_games']).to contain_exactly(include('id' => team_fortress.id, 'hours_played' => 2.0, 'previous_hours_played' => 1.0))
         expect(content['unmatched_games']).to eq([{ 'name' => 'Unknown Game', 'steam_app_id' => 99 }])
         expect(existing_entry.reload.hours_played).to eq(2)
+      end
+
+      it 'lists the most-played games first, with their covers', :aggregate_failures do
+        half_life = create(:game, :cover, name: 'Half-Life')
+        create(:steam_app_id, app_id: 30, game: half_life)
+        games = steam_games + [{ appid: 30, name: 'Half-Life', playtime_forever: 1200, img_icon_url: 'jkl' }]
+        stub_request(:get, /api\.steampowered\.com/).to_return(status: 200, body: { response: { games: games } }.to_json)
+
+        added = call_tool('import_steam_library')['structuredContent']['added_games']
+
+        expect(added.pluck('name')).to eq(['Half-Life', 'Counter-Strike'])
+        expect(added.first['cover']).to include('url' => a_string_including('/rails/active_storage/'))
+        expect(added.last['cover']).to be_nil
       end
 
       it 'keeps existing hours played when update_hours_played is false', :aggregate_failures do
