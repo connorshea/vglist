@@ -1,7 +1,9 @@
 <template>
   <div>
+    <McpExamples />
+
     <section class="set-card" aria-labelledby="mcp-connect-heading">
-      <h2 id="mcp-connect-heading" class="set-card-title">Connect an AI assistant</h2>
+      <h2 id="mcp-connect-heading" class="set-card-title">Connect an assistant</h2>
       <p class="set-card-desc">
         Let an assistant add or edit games in your library so you can interact via voice or add games based on a photo
         of your physical library. It cannot write reviews for you or do anything other than search for games and modify
@@ -149,6 +151,7 @@
 import { computed, ref } from "vue";
 import { ExternalLink, Unplug } from "@lucide/vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import McpExamples from "./McpExamples.vue";
 import McpServerUrl from "./McpServerUrl.vue";
 import { gqlClient } from "@/graphql/client";
 import { useQuery } from "@/composables/useGraphQL";
