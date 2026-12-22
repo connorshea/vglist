@@ -7,21 +7,6 @@
         to my library as completed, 40 hours". It can only see and change your own library, and it never writes reviews.
       </p>
 
-      <div class="set-field mcp-url-field">
-        <span id="mcp-server-url-label" class="set-label">MCP server URL</span>
-        <div class="mcp-url-row">
-          <code id="mcp-server-url" class="mcp-url" aria-labelledby="mcp-server-url-label"
-            ><span>{{ serverUrl }}</span></code
-          >
-          <button type="button" class="set-btn" aria-label="Copy MCP server URL" @click="copyUrl">
-            <Check v-if="copyState === 'copied'" :size="15" :stroke-width="2" aria-hidden="true" />
-            <Copy v-else :size="15" :stroke-width="2" aria-hidden="true" />
-            <span class="mcp-copy-label" aria-hidden="true">{{ copyState === "copied" ? "Copied" : "Copy" }}</span>
-          </button>
-          <span class="is-sr-only" role="status">{{ copyAnnouncement }}</span>
-        </div>
-      </div>
-
       <div class="mcp-client-tabs" role="tablist" aria-label="Assistant">
         <button
           v-for="(client, index) in CLIENTS"
@@ -42,30 +27,71 @@
         </button>
       </div>
 
-      <div id="mcp-client-panel" role="tabpanel" :aria-labelledby="`mcp-client-tab-${activeClient}`">
+      <div id="mcp-client-panel" class="mcp-panel" role="tabpanel" :aria-labelledby="`mcp-client-tab-${activeClient}`">
         <template v-if="activeClient === 'claude'">
-          <a :href="claudeAddUrl" class="set-btn is-primary mcp-add-link" target="_blank" rel="noopener noreferrer">
-            <ExternalLink :size="15" :stroke-width="2" aria-hidden="true" />
-            <span>Add to Claude</span>
-            <span class="is-sr-only">(opens claude.ai in a new tab)</span>
-          </a>
-          <ol class="mcp-steps">
+          <ol class="mcp-stepper">
             <li>
-              Click <b>Add to Claude</b>. It opens claude.ai with the name and URL filled in; check the URL and click
-              <b>Add</b>.
+              <span class="mcp-step-title">Add vglist to Claude</span>
+              <span class="mcp-step-desc">
+                This opens claude.ai with the name and URL filled in. Check the URL, then click <b>Add</b>.
+              </span>
+              <a
+                :href="claudeAddUrl"
+                class="set-btn is-primary mcp-step-action"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink :size="15" :stroke-width="2" aria-hidden="true" />
+                <span>Add to Claude</span>
+                <span class="is-sr-only">(opens claude.ai in a new tab)</span>
+              </a>
             </li>
-            <li>Click <b>Connect</b>, then approve the connection on the vglist page that opens.</li>
+            <li>
+              <span class="mcp-step-title">Connect your account</span>
+              <span class="mcp-step-desc">
+                Click <b>Connect</b> next to vglist, then approve the connection on the vglist page that opens.
+              </span>
+            </li>
           </ol>
+          <div class="mcp-manual">
+            <p class="mcp-manual-note">
+              Adding it by hand? In claude.ai, go to <b>Customize › Connectors › Add custom connector</b> and use this
+              URL.
+            </p>
+            <McpServerUrl :url="serverUrl" />
+          </div>
         </template>
-        <ol v-else class="mcp-steps">
+
+        <ol v-else class="mcp-stepper">
           <li>
-            In ChatGPT, go to
-            <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Plugins</a>, click <b>+</b>,
-            and choose <b>Add custom MCP server</b>.
+            <span class="mcp-step-title">Open ChatGPT's plugins</span>
+            <span class="mcp-step-desc">Click <b>+</b> and choose <b>Add custom MCP server</b>.</span>
+            <a
+              href="https://chatgpt.com/plugins"
+              class="set-btn mcp-step-action"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink :size="15" :stroke-width="2" aria-hidden="true" />
+              <span>Open ChatGPT</span>
+              <span class="is-sr-only">(opens chatgpt.com in a new tab)</span>
+            </a>
           </li>
-          <li>Name it "vglist", paste the URL above as the server URL, and set authentication to <b>OAuth</b>.</li>
-          <li>Accept the warning, choose <b>Create as a plugin</b>, and install it.</li>
-          <li>Approve the connection on the vglist page that opens.</li>
+          <li>
+            <span class="mcp-step-title">Fill in the server</span>
+            <span class="mcp-step-desc">
+              Name it "vglist", paste this URL as the server URL, and set authentication to <b>OAuth</b>.
+            </span>
+            <McpServerUrl class="mcp-step-action" :url="serverUrl" />
+          </li>
+          <li>
+            <span class="mcp-step-title">Create and install it</span>
+            <span class="mcp-step-desc">Accept the warning, choose <b>Create as a plugin</b>, and install it.</span>
+          </li>
+          <li>
+            <span class="mcp-step-title">Connect your account</span>
+            <span class="mcp-step-desc">Approve the connection on the vglist page that opens.</span>
+          </li>
         </ol>
       </div>
     </section>
@@ -119,9 +145,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
-import { Check, Copy, ExternalLink, Unplug } from "@lucide/vue";
+import { computed, ref } from "vue";
+import { ExternalLink, Unplug } from "@lucide/vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import McpServerUrl from "./McpServerUrl.vue";
 import { gqlClient } from "@/graphql/client";
 import { useQuery } from "@/composables/useGraphQL";
 import { useSnackbar } from "@/composables/useSnackbar";
@@ -197,34 +224,6 @@ function onTabKeydown(event: KeyboardEvent, index: number) {
   tabRefs.value[next]?.focus();
 }
 
-// ── Copying the URL ─────────────────────────────────────────────────
-
-const copyState = ref<"idle" | "copied" | "failed">("idle");
-let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
-
-const copyAnnouncement = computed(() =>
-  copyState.value === "copied"
-    ? "MCP server URL copied to clipboard"
-    : copyState.value === "failed"
-      ? "Couldn't copy the URL. Select it and copy manually."
-      : ""
-);
-
-async function copyUrl() {
-  clearTimeout(copyResetTimer);
-  try {
-    await navigator.clipboard.writeText(serverUrl);
-    copyState.value = "copied";
-  } catch {
-    copyState.value = "failed";
-  }
-  copyResetTimer = setTimeout(() => {
-    copyState.value = "idle";
-  }, 2000);
-}
-
-onBeforeUnmount(() => clearTimeout(copyResetTimer));
-
 // ── Disconnecting ───────────────────────────────────────────────────
 
 const showDisconnectDialog = ref(false);
@@ -257,51 +256,10 @@ async function handleDisconnect() {
 </script>
 
 <style scoped>
-.mcp-url-field {
-  max-width: none;
-}
-
-.mcp-url-row {
-  display: flex;
-  gap: 8px;
-}
-
-/* Text, not an input: phones force inputs to 16px (no zoom on focus), which
-   cut the URL off. This wraps instead, and one tap selects all of it. */
-.mcp-url {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-subtle);
-  color: var(--color-text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-/* Monospace fonts carry extra space below the baseline, which made the URL
-   sit high in its box; trim each line to cap height so it centers. */
-.mcp-url > span {
-  display: block;
-  text-box: trim-both cap alphabetic;
-}
-
-.mcp-url-row .set-btn {
-  min-height: 38px;
-}
-
 .mcp-client-tabs {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  margin-bottom: 12px;
   border-radius: 8px;
   background: var(--color-bg-subtle);
   border: 1px solid var(--color-border);
@@ -315,7 +273,7 @@ async function handleDisconnect() {
   font: inherit;
   font-size: 0.875rem;
   font-weight: 500;
-  padding: 0.3rem 0.75rem;
+  padding: 0.3rem 0.9rem;
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
@@ -337,31 +295,94 @@ async function handleDisconnect() {
   outline-offset: 1px;
 }
 
-.mcp-add-link {
-  margin-bottom: 12px;
-  text-decoration: none;
+/* The selected assistant's steps, in a soft box under the tabs. */
+.mcp-panel {
+  margin-top: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
 }
 
-.mcp-steps {
+/* Numbered steps: a small circled number beside each step's title and text. */
+.mcp-stepper {
+  list-style: none;
   margin: 0;
-  padding-left: 20px;
+  padding: 0;
+  counter-reset: mcp-step;
+}
+
+.mcp-stepper > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 36px;
+  counter-increment: mcp-step;
+}
+
+.mcp-stepper > li + li {
+  margin-top: 18px;
+}
+
+.mcp-stepper > li::before {
+  content: counter(mcp-step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mcp-step-title {
   font-size: 14px;
-  line-height: 1.6;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-primary);
+}
+
+.mcp-step-desc {
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--color-text-secondary);
 }
 
-.mcp-steps a {
-  color: var(--color-accent);
-}
-
-.mcp-steps a:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.mcp-steps b {
+.mcp-step-desc b,
+.mcp-manual-note b {
   color: var(--color-text-primary);
   font-weight: 600;
+}
+
+.mcp-step-action {
+  margin-top: 10px;
+}
+
+a.mcp-step-action {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.mcp-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.mcp-manual-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
 }
 
 .mcp-list {
@@ -375,21 +396,10 @@ async function handleDisconnect() {
   color: var(--color-text-secondary);
   margin: 0;
 }
-/* Phones: an icon-only copy button leaves more room for the URL, the
-   assistant tabs split the width, and the steps get a tighter indent. */
+
+/* Phones: tabs split the width, the panel gets tighter, and step buttons fill
+   the row so they're easy to tap. */
 @media (max-width: 768px) {
-  .mcp-url-row .set-btn {
-    width: 40px;
-    min-height: 40px;
-    padding: 0;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .mcp-copy-label {
-    display: none;
-  }
-
   .mcp-client-tabs {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -400,18 +410,17 @@ async function handleDisconnect() {
     padding: 0.45rem 0.5rem;
   }
 
-  .mcp-add-link {
-    width: 100%;
+  .mcp-panel {
+    padding: 16px 14px;
+  }
+
+  .mcp-stepper > li {
+    padding-left: 34px;
+  }
+
+  a.mcp-step-action {
+    align-self: stretch;
     min-height: 44px;
-  }
-
-  .mcp-steps {
-    padding-left: 18px;
-    line-height: 1.5;
-  }
-
-  .mcp-steps li + li {
-    margin-top: 6px;
   }
 }
 </style>

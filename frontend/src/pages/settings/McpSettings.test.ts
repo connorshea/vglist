@@ -63,7 +63,7 @@ describe("McpSettings", () => {
 
   it("links to claude.ai with the connector filled in", () => {
     const wrapper = mount(McpSettings, mountOptions);
-    const link = new URL(wrapper.get("a.mcp-add-link").attributes("href") ?? "");
+    const link = new URL(wrapper.get('a[href^="https://claude.ai/customize/connectors"]').attributes("href") ?? "");
 
     expect(link.origin + link.pathname).toBe("https://claude.ai/customize/connectors");
     expect(link.searchParams.get("modal")).toBe("add-custom-connector");
