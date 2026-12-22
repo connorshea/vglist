@@ -363,7 +363,7 @@ const router = createRouter({
       path: "/oauth/authorize",
       name: "oauthAuthorize",
       component: () => import("@/pages/oauth/OauthAuthorizePage.vue"),
-      meta: { title: "Connect to vglist", requiresAuth: true }
+      meta: { title: "Connect to vglist", requiresAuth: true, layout: "bare" }
     },
 
     // Admin
