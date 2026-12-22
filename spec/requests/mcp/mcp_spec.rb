@@ -205,12 +205,40 @@ RSpec.describe 'MCP server', type: :request do
       create_list(:game_purchase, 3, user: admin, completion_status: :completed)
       create(:game_purchase, user: admin, completion_status: :dropped)
 
-      page = call_tool('get_my_library', { completion_status: 'completed', limit: 2 })['structuredContent']
+      page = call_tool('get_my_library', { completion_statuses: ['completed'], limit: 2 })['structuredContent']
       expect(page).to include('total_count' => 3, 'next_offset' => 2)
 
-      page = call_tool('get_my_library', { completion_status: 'completed', limit: 2, offset: 2 })['structuredContent']
+      page = call_tool('get_my_library', { completion_statuses: ['completed'], limit: 2, offset: 2 })['structuredContent']
       expect(page['entries'].size).to eq(1)
       expect(page['next_offset']).to be_nil
+    end
+
+    it 'filters by more than one completion status and paginates across them', :aggregate_failures do
+      paused = create_list(:game_purchase, 2, user: admin, completion_status: :paused)
+      in_progress = create(:game_purchase, user: admin, completion_status: :in_progress)
+      create(:game_purchase, user: admin, completion_status: :completed)
+      create(:game_purchase, user: admin)
+
+      arguments = { completion_statuses: %w[paused in_progress], sort: 'recently_added', limit: 2 }
+      first_page = call_tool('get_my_library', arguments)['structuredContent']
+      expect(first_page).to include('total_count' => 3, 'next_offset' => 2)
+
+      second_page = call_tool('get_my_library', arguments.merge(offset: 2))['structuredContent']
+      expect(second_page).to include('total_count' => 3, 'next_offset' => nil)
+
+      entries = first_page['entries'] + second_page['entries']
+      expect(entries.map { |entry| entry['game']['id'] }).to eq([in_progress, *paused.reverse].map(&:game_id))
+      expect(entries.pluck('completion_status').uniq).to contain_exactly('paused', 'in_progress')
+    end
+
+    it 'rejects an empty, repeated, or unknown completion status list', :aggregate_failures do
+      create(:game_purchase, user: admin, completion_status: :paused)
+
+      expect(call_tool('get_my_library', { completion_statuses: [] })['isError']).to be(true)
+      expect(call_tool('get_my_library', { completion_statuses: %w[paused paused] })['isError']).to be(true)
+      expect(call_tool('get_my_library', { completion_statuses: ['beaten'] })['isError']).to be(true)
+      expect(call_tool('get_my_library', { completion_status: 'paused' })['isError']).to be(true)
+      expect(call_tool('get_my_library', { completion_statuses: nil })['isError']).to be(true)
     end
   end
 
