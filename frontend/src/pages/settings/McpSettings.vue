@@ -1,10 +1,10 @@
 <template>
   <div>
     <section class="set-card" aria-labelledby="mcp-connect-heading">
-      <h2 id="mcp-connect-heading" class="set-card-title">Connect Claude</h2>
+      <h2 id="mcp-connect-heading" class="set-card-title">Connect an AI assistant</h2>
       <p class="set-card-desc">
-        Let Claude search vglist and manage your library for you, e.g. "add Hollow Knight to my library as completed, 40
-        hours". It can only see and change your own library, and it never writes reviews.
+        Let an assistant like Claude or ChatGPT search vglist and manage your library for you, e.g. "add Hollow Knight
+        to my library as completed, 40 hours". It can only see and change your own library, and it never writes reviews.
       </p>
 
       <div class="set-field mcp-url-field">
@@ -20,17 +20,49 @@
         </div>
       </div>
 
-      <ol class="mcp-steps">
-        <li>
-          In claude.ai, go to
-          <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer"
-            >Customize › Connectors</a
-          >
-          and choose <b>Add custom connector</b>.
-        </li>
-        <li>Name it "vglist", paste the URL above, and add it.</li>
-        <li>Click <b>Connect</b>, then approve the connection on the vglist page that opens.</li>
-      </ol>
+      <div class="mcp-client-tabs" role="tablist" aria-label="Assistant">
+        <button
+          v-for="(client, index) in CLIENTS"
+          :id="`mcp-client-tab-${client.key}`"
+          :key="client.key"
+          :ref="(el) => (tabRefs[index] = el as HTMLButtonElement | null)"
+          type="button"
+          role="tab"
+          class="mcp-client-tab"
+          :class="{ 'is-active': activeClient === client.key }"
+          :aria-selected="activeClient === client.key"
+          aria-controls="mcp-client-panel"
+          :tabindex="activeClient === client.key ? 0 : -1"
+          @click="activeClient = client.key"
+          @keydown="onTabKeydown($event, index)"
+        >
+          {{ client.label }}
+        </button>
+      </div>
+
+      <div id="mcp-client-panel" role="tabpanel" :aria-labelledby="`mcp-client-tab-${activeClient}`">
+        <ol v-if="activeClient === 'claude'" class="mcp-steps">
+          <li>
+            In claude.ai, go to
+            <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer"
+              >Customize › Connectors</a
+            >
+            and choose <b>Add custom connector</b>.
+          </li>
+          <li>Name it "vglist", paste the URL above, and add it.</li>
+          <li>Click <b>Connect</b>, then approve the connection on the vglist page that opens.</li>
+        </ol>
+        <ol v-else class="mcp-steps">
+          <li>
+            In ChatGPT, go to
+            <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Plugins</a>, click <b>+</b>,
+            and choose <b>Add custom MCP server</b>.
+          </li>
+          <li>Name it "vglist", paste the URL above as the server URL, and set authentication to <b>OAuth</b>.</li>
+          <li>Accept the warning, choose <b>Create as a plugin</b>, and install it.</li>
+          <li>Approve the connection on the vglist page that opens.</li>
+        </ol>
+      </div>
     </section>
 
     <section class="set-card" aria-labelledby="mcp-connections-heading">
@@ -76,7 +108,7 @@
         <Unplug :size="22" :stroke-width="1.8" />
       </template>
       <strong>{{ disconnectingConnection?.clientName }}</strong> won't be able to use your vglist account anymore. You
-      can connect it again from claude.ai.
+      can connect it again from the app.
     </ConfirmDialog>
   </div>
 </template>
@@ -121,6 +153,38 @@ function describe(connection: McpConnectedApp): string {
 
 function selectAll(event: FocusEvent) {
   (event.target as HTMLInputElement).select();
+}
+
+// ── Assistant tabs ──────────────────────────────────────────────────
+
+// The apps McpOauth::CLIENTS lets connect.
+const CLIENTS = [
+  { key: "claude", label: "Claude" },
+  { key: "chatgpt", label: "ChatGPT" }
+] as const;
+type ClientKey = (typeof CLIENTS)[number]["key"];
+
+const activeClient = ref<ClientKey>("claude");
+const tabRefs = ref<(HTMLButtonElement | null)[]>([]);
+
+// Arrow keys move between tabs (WAI-ARIA tabs pattern), with automatic activation.
+function onTabKeydown(event: KeyboardEvent, index: number) {
+  let next: number;
+  if (event.key === "ArrowRight") {
+    next = (index + 1) % CLIENTS.length;
+  } else if (event.key === "ArrowLeft") {
+    next = (index - 1 + CLIENTS.length) % CLIENTS.length;
+  } else if (event.key === "Home") {
+    next = 0;
+  } else if (event.key === "End") {
+    next = CLIENTS.length - 1;
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  activeClient.value = CLIENTS[next]!.key;
+  tabRefs.value[next]?.focus();
 }
 
 // ── Copying the URL ─────────────────────────────────────────────────
@@ -201,6 +265,46 @@ async function handleDisconnect() {
 
 .mcp-url-row .set-btn {
   min-height: 38px;
+}
+
+.mcp-client-tabs {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+}
+
+.mcp-client-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 0.3rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mcp-client-tab:hover {
+  color: var(--color-text-primary);
+}
+
+.mcp-client-tab.is-active {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.mcp-client-tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .mcp-steps {

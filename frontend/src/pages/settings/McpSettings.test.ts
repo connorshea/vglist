@@ -61,6 +61,26 @@ describe("McpSettings", () => {
     wrapper.unmount();
   });
 
+  it("switches between Claude and ChatGPT steps with the arrow keys", async () => {
+    const wrapper = mount(McpSettings, mountOptions);
+    const tabs = wrapper.findAll('[role="tab"]');
+
+    expect(tabs.map((tab) => tab.text())).toEqual(["Claude", "ChatGPT"]);
+    expect(wrapper.get('[role="tabpanel"]').text()).toContain("Add custom connector");
+
+    await tabs[0].trigger("keydown", { key: "ArrowRight" });
+    expect(tabs[1].attributes("aria-selected")).toBe("true");
+    expect(tabs[1].attributes("tabindex")).toBe("0");
+    expect(tabs[0].attributes("tabindex")).toBe("-1");
+    expect(wrapper.get('[role="tabpanel"]').text()).toContain("Add custom MCP server");
+    expect(wrapper.get('[role="tabpanel"]').attributes("aria-labelledby")).toBe("mcp-client-tab-chatgpt");
+
+    await tabs[1].trigger("click");
+    await tabs[1].trigger("keydown", { key: "Home" });
+    expect(tabs[0].attributes("aria-selected")).toBe("true");
+    wrapper.unmount();
+  });
+
   it("says when nothing is connected", () => {
     const wrapper = mount(McpSettings, mountOptions);
     expect(wrapper.text()).toContain("Nothing is connected yet.");
