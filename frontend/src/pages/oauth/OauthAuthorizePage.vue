@@ -33,7 +33,10 @@
           It can't see other users or write reviews
         </li>
       </ul>
-      <p class="oauth-note">You can disconnect it at any time in Settings › MCP.</p>
+      <p class="oauth-note">
+        Only allow this if you just started connecting vglist from your own Claude account. Someone who sends you this
+        link could otherwise connect your library to their Claude. You can disconnect it at any time in Settings › MCP.
+      </p>
     </template>
 
     <button v-if="!problem" type="button" class="auth-submit" :disabled="submitting !== null" @click="answer(true)">
