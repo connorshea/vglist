@@ -17,6 +17,9 @@ module VglistMcp
       Before adding a game, use search_games to find its ID, and confirm with the
       user when more than one game could match. Use list_platforms_and_stores to
       turn platform and store names into IDs.
+      To clear a field on a library entry, list it in update_library_entry's
+      `clear` (never send null), and only when the user asked to clear or
+      remove that value.
       You can read the user's own reviews (get_game), but no tool can write,
       edit, or clear one. Removing a game also deletes its review, so mention
       the review before removing a game that has one.

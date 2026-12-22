@@ -62,6 +62,13 @@ module VglistMcp
         }
       }.freeze
 
+      # The fields update_library_entry can clear, by naming them in its
+      # `clear` list. A null value is still rejected everywhere: some models
+      # send null for optional arguments they mean to leave out, and that must
+      # never wipe a field. Platforms and stores are cleared with an empty
+      # list, and the replay count can be reset to 0.
+      CLEARABLE_PROPERTIES = %w[completion_status rating hours_played start_date completion_date].freeze
+
       class << self
         def frontend_url
           ENV.fetch('FRONTEND_URL', 'http://localhost:5173')

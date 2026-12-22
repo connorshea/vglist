@@ -224,6 +224,14 @@ RSpec.describe 'MCP server', type: :request do
       expect(call_tool('add_game_to_library', { game_id: other.id, rating: 101 })['isError']).to be(true)
     end
 
+    it 'rejects null, since there is nothing to clear', :aggregate_failures do
+      %w[completion_status rating hours_played start_date completion_date].each do |field|
+        expect(call_tool('add_game_to_library', { game_id: game.id, field => nil })['isError']).to be(true)
+      end
+
+      expect(admin.game_purchases.count).to eq(0)
+    end
+
     it 'rejects a start date after the completion date' do
       result = call_tool('add_game_to_library', { game_id: game.id, start_date: '2026-02-01', completion_date: '2026-01-01' })
       expect(result['content'].first['text']).to include("can't be after completion date")
@@ -263,6 +271,119 @@ RSpec.describe 'MCP server', type: :request do
       expect(call_tool('update_library_entry', { game_id: entry.game_id, review: nil })['isError']).to be(true)
 
       expect(entry.reload.comments).to eq('keep me')
+    end
+
+    describe 'clearing fields' do
+      let!(:entry) do
+        create(
+          :game_purchase,
+          user: admin,
+          completion_status: :completed,
+          rating: 70,
+          hours_played: 10,
+          replay_count: 2,
+          start_date: Date.new(2026, 1, 1),
+          completion_date: Date.new(2026, 2, 1),
+          comments: 'keep me',
+          platforms: [platform]
+        )
+      end
+
+      it 'clears each clearable field on its own and leaves the rest alone', :aggregate_failures do
+        cleared = []
+        %w[completion_status rating hours_played start_date completion_date].each do |field|
+          result = call_tool('update_library_entry', { game_id: entry.game_id, clear: [field] })
+          expect(result['isError']).to be(false)
+          expect(result['structuredContent']['entry'][field]).to be_nil
+          cleared << field
+
+          entry.reload
+          cleared.each { |cleared_field| expect(entry.public_send(cleared_field)).to be_nil }
+          expect(entry).to have_attributes(replay_count: 2, comments: 'keep me')
+          expect(entry.platforms).to eq([platform])
+        end
+      end
+
+      it 'clears several fields at once while omitted ones stay' do
+        result = call_tool('update_library_entry', { game_id: entry.game_id, clear: %w[rating completion_date] })
+
+        expect(result['isError']).to be(false)
+        expect(entry.reload).to have_attributes(
+          rating: nil,
+          completion_date: nil,
+          completion_status: 'completed',
+          hours_played: 10,
+          start_date: Date.new(2026, 1, 1)
+        )
+      end
+
+      it 'sets and clears different fields in one call' do
+        result = call_tool('update_library_entry', { game_id: entry.game_id, rating: 90, clear: ['hours_played'] })
+
+        expect(result['isError']).to be(false)
+        expect(entry.reload).to have_attributes(rating: 90, hours_played: nil, completion_status: 'completed')
+      end
+
+      it 'rejects setting and clearing the same field' do
+        result = call_tool('update_library_entry', { game_id: entry.game_id, rating: 90, clear: ['rating'] })
+
+        expect(result['isError']).to be(true)
+        expect(entry.reload.rating).to eq(70)
+      end
+
+      it 'clears platforms with an empty list' do
+        expect(call_tool('update_library_entry', { game_id: entry.game_id, platform_ids: [] })['isError']).to be(false)
+        expect(entry.reload.platforms).to be_empty
+      end
+
+      # Some models send null for optional arguments they mean to leave out,
+      # so null must never clear anything.
+      it 'rejects null for every field', :aggregate_failures do
+        %w[completion_status rating hours_played replay_count start_date completion_date platform_ids store_ids clear].each do |field|
+          expect(call_tool('update_library_entry', { game_id: entry.game_id, field => nil })['isError']).to be(true)
+        end
+        expect(entry.reload).to have_attributes(rating: 70, hours_played: 10, completion_status: 'completed', replay_count: 2)
+        expect(entry.platforms).to eq([platform])
+      end
+
+      it 'rejects null alongside a real change and changes nothing' do
+        result = call_tool('update_library_entry', { game_id: entry.game_id, rating: 90, hours_played: nil, start_date: nil })
+
+        expect(result['isError']).to be(true)
+        expect(entry.reload).to have_attributes(rating: 70, hours_played: 10, start_date: Date.new(2026, 1, 1))
+      end
+
+      it 'only clears the clearable fields', :aggregate_failures do
+        %w[comments replay_count platform_ids store_ids game_id].each do |field|
+          expect(call_tool('update_library_entry', { game_id: entry.game_id, clear: [field] })['isError']).to be(true)
+        end
+        expect(entry.reload).to have_attributes(comments: 'keep me', replay_count: 2)
+        expect(entry.platforms).to eq([platform])
+      end
+
+      it 'still refuses to clear the review', :aggregate_failures do
+        expect(call_tool('update_library_entry', { game_id: entry.game_id, comments: nil })['isError']).to be(true)
+        expect(call_tool('update_library_entry', { game_id: entry.game_id, comments: '' })['isError']).to be(true)
+        expect(entry.reload.comments).to eq('keep me')
+      end
+
+      it 'treats an empty clear list as no change' do
+        result = call_tool('update_library_entry', { game_id: entry.game_id, clear: [] })
+
+        expect(result['isError']).to be(true)
+        expect(result['content'].first['text']).to include('at least one field')
+      end
+
+      it 'advertises no nullable fields, and clear only on update', :aggregate_failures do
+        tools = mcp('tools/list')['result']['tools'].index_by { |tool| tool['name'] }
+        update_properties = tools['update_library_entry']['inputSchema']['properties']
+        add_properties = tools['add_game_to_library']['inputSchema']['properties']
+
+        expect(update_properties['rating']['type']).to eq('integer')
+        expect(update_properties['completion_status']['enum']).not_to include(nil)
+        expect(update_properties['clear']['items']['enum']).to eq(%w[completion_status rating hours_played start_date completion_date])
+        expect(add_properties).not_to have_key('clear')
+      end
     end
 
     it "can't change another user's entry" do
