@@ -231,6 +231,7 @@
   var query = {};
   var page = null;
   var loading = false;
+  var loadCount = 0;
   var hasHostTools = false;
 
   var elements = {};
@@ -544,12 +545,18 @@
       if (next[key] === undefined || next[key] === "") delete next[key];
     });
     query = next;
+    // Only the latest request's answer is shown, so a slow answer to an
+    // earlier filter can't replace a newer one.
+    var ticket = ++loadCount;
     loading = true;
     elements.summary.textContent = "Loading…";
     render();
     request("tools/call", { name: "get_my_library", arguments: query })
-      .then(showResult)
+      .then(function (result) {
+        if (ticket === loadCount) showResult(result);
+      })
       .catch(function (error) {
+        if (ticket !== loadCount) return;
         loading = false;
         showMessage("The library didn't load: " + error.message);
       });
