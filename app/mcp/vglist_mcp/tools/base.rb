@@ -1,0 +1,159 @@
+# frozen_string_literal: true
+
+module VglistMcp
+  module Tools
+    # Shared helpers for the MCP tools. Each tool is a class with a `call`
+    # class method, which the mcp gem runs with the tool's arguments and the
+    # request's server context (built in VglistMcp::Server.build).
+    class Base < MCP::Tool
+      COMPLETION_STATUSES = GamePurchase.completion_statuses.keys.freeze
+
+      # The library entry fields a tool may set. `comments` (the review) is
+      # deliberately not here: no tool can ever read or write it.
+      ENTRY_PROPERTIES = {
+        completion_status: {
+          type: 'string',
+          enum: COMPLETION_STATUSES,
+          description: 'How far the user has gotten in the game. Only set this when the user said it.'
+        },
+        rating: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 100,
+          description: "The user's score out of 100. Only set this when the user gave a score; never pick one yourself."
+        },
+        hours_played: {
+          type: 'number',
+          minimum: 0,
+          maximum: GamePurchase::MAX_HOURS_PLAYED,
+          description: 'Hours played. Only set this when the user said it.'
+        },
+        replay_count: {
+          type: 'integer',
+          minimum: 0,
+          description: 'How many times the user has replayed the game. Only set this when the user said it.'
+        },
+        start_date: {
+          type: 'string',
+          format: 'date',
+          description: 'When the user started the game, as YYYY-MM-DD. Only set this when the user said it.'
+        },
+        completion_date: {
+          type: 'string',
+          format: 'date',
+          description: 'When the user finished the game, as YYYY-MM-DD. Only set this when the user said it.'
+        },
+        platform_ids: {
+          type: 'array',
+          items: { type: 'integer' },
+          maxItems: 20,
+          description: 'IDs of the platforms the user owns the game on, from list_platforms_and_stores. Only set this when the user said it.'
+        },
+        store_ids: {
+          type: 'array',
+          items: { type: 'integer' },
+          maxItems: 20,
+          description: 'IDs of the stores the user bought the game from, from list_platforms_and_stores. Only set this when the user said it.'
+        }
+      }.freeze
+
+      class << self
+        def frontend_url
+          ENV.fetch('FRONTEND_URL', 'http://localhost:5173')
+        end
+
+        private
+
+        # The signed-in user. McpController rejects unauthenticated requests
+        # before any tool runs, so this is never nil.
+        def current_user(server_context)
+          server_context[:user]
+        end
+
+        # A successful result, as structured content plus the same JSON as
+        # text for clients that don't read structured content.
+        def success(data)
+          MCP::Tool::Response.new([{ type: 'text', text: data.to_json }], structured_content: data)
+        end
+
+        # An error the model should see and can react to, e.g. a game that
+        # doesn't exist. Tool errors are results, not JSON-RPC errors.
+        def failure(message)
+          MCP::Tool::Response.new([{ type: 'text', text: message }], error: true)
+        end
+
+        def game_url(game)
+          "#{frontend_url}/games/#{game.id}"
+        end
+
+        def game_summary(game, library_game_ids: nil)
+          summary = {
+            id: game.id,
+            name: game.name,
+            release_date: game.release_date&.iso8601,
+            developers: game.developers.map(&:name),
+            platforms: game.platforms.map(&:name),
+            url: game_url(game)
+          }
+          summary[:in_my_library] = library_game_ids.include?(game.id) unless library_game_ids.nil?
+          summary
+        end
+
+        # A library entry, without `comments` (the review).
+        def library_entry(game_purchase)
+          {
+            game: { id: game_purchase.game.id, name: game_purchase.game.name, url: game_url(game_purchase.game) },
+            completion_status: game_purchase.completion_status,
+            rating: game_purchase.rating,
+            hours_played: game_purchase.hours_played&.to_f,
+            replay_count: game_purchase.replay_count,
+            start_date: game_purchase.start_date&.iso8601,
+            completion_date: game_purchase.completion_date&.iso8601,
+            platforms: game_purchase.platforms.map { |platform| { id: platform.id, name: platform.name } },
+            stores: game_purchase.stores.map { |store| { id: store.id, name: store.name } },
+            added_at: game_purchase.created_at.iso8601
+          }
+        end
+
+        # Turn tool arguments into GamePurchase attributes. Only keys the
+        # model actually sent are included, so an update never touches a
+        # field the user didn't mention. Returns [attributes, error].
+        def entry_attributes(arguments)
+          attributes = {}
+          arguments.slice(*ENTRY_PROPERTIES.keys).each do |key, value|
+            case key
+            when :start_date, :completion_date
+              date = parse_date(value)
+              return [nil, "#{key} must be a date in YYYY-MM-DD format."] if date.nil?
+
+              attributes[key] = date
+            when :platform_ids
+              ids = value.uniq
+              return [nil, 'One or more platform IDs do not exist.'] if Platform.where(id: ids).count != ids.size
+
+              attributes[key] = ids
+            when :store_ids
+              ids = value.uniq
+              return [nil, 'One or more store IDs do not exist.'] if Store.where(id: ids).count != ids.size
+
+              attributes[key] = ids
+            else
+              attributes[key] = value
+            end
+          end
+          [attributes, nil]
+        end
+
+        def parse_date(value)
+          Date.iso8601(value.to_s)
+        rescue Date::Error
+          nil
+        end
+
+        def preload_entry(game_purchase)
+          GamePurchase.includes(:game, :platforms, :stores).find(game_purchase.id)
+        end
+      end
+    end
+  end
+end
