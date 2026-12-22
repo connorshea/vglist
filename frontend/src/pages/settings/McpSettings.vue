@@ -284,11 +284,20 @@ async function handleDisconnect() {
   color: var(--color-text-primary);
 }
 
+/* Same selected style as the privacy toggle in ProfileSettings.vue: accent tint,
+   accent text and a solid accent ring (>= 3:1 against the track, WCAG 1.4.11). */
 .mcp-client-tab.is-active {
-  background: var(--color-surface);
-  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  color: var(--color-accent);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .mcp-client-tab.is-active {
+    background: color-mix(in srgb, var(--p-300) 34%, var(--color-surface));
+    color: var(--p-100);
+  }
 }
 
 .mcp-client-tab:focus-visible {
