@@ -120,7 +120,8 @@ module VglistMcp
             platforms: game_purchase.platforms.map { |platform| { id: platform.id, name: platform.name } },
             stores: game_purchase.stores.map { |store| { id: store.id, name: store.name } },
             has_review: game_purchase.comments.present?,
-            added_at: game_purchase.created_at.iso8601
+            added_at: game_purchase.created_at.iso8601,
+            updated_at: game_purchase.updated_at.iso8601
           }
           entry[:review] = game_purchase.comments.presence if include_review
           entry
