@@ -400,6 +400,11 @@ async function handleDisconnect() {
     padding: 0.45rem 0.5rem;
   }
 
+  .mcp-add-link {
+    width: 100%;
+    min-height: 44px;
+  }
+
   .mcp-steps {
     padding-left: 18px;
     line-height: 1.5;
