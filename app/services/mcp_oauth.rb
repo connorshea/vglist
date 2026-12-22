@@ -88,13 +88,16 @@ module McpOauth
   end
 
   # Why an authorization request can't be approved, or nil if it can.
-  def authorization_request_error(client_id:, redirect_uri:, response_type:, code_challenge:, code_challenge_method:, resource: nil)
+  def authorization_request_error(client_id:, redirect_uri:, response_type:, code_challenge:, code_challenge_method:, resource:)
     client = client_for(client_id)
     return 'Unknown client.' unless client
     return 'That redirect URL is not allowed.' unless client[:redirect_uris].any? { |pattern| pattern.match?(redirect_uri.to_s) }
     return 'Only the authorization code flow is supported.' unless response_type == 'code'
     return 'A PKCE S256 code challenge is required.' unless code_challenge_method == 'S256' && valid_code_challenge?(code_challenge)
-    return 'That resource is not this MCP server.' unless resource.blank? || resource == resource_url
+    # Required, not just checked when present: it's what stops another MCP
+    # server from sending its users here for a token it can use on vglist.
+    # MCP clients always have to send it.
+    return 'That resource is not this MCP server.' unless resource == resource_url
 
     nil
   end

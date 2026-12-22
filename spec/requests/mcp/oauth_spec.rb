@@ -96,8 +96,11 @@ RSpec.describe 'MCP OAuth', type: :request do
       expect(response.parsed_body['error']).to eq('invalid_grant')
     end
 
-    it 'rejects a different resource' do
+    it 'rejects a different or missing resource' do
       exchange(create_code, resource: 'https://evil.example/mcp')
+      expect(response.parsed_body['error']).to eq('invalid_target')
+
+      exchange(create_code, resource: nil)
       expect(response.parsed_body['error']).to eq('invalid_target')
     end
 

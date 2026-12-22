@@ -50,7 +50,7 @@ class McpOauthController < ApplicationController
       return token_error('invalid_grant', 'The PKCE code verifier is invalid.')
     end
 
-    if params[:resource].present? && params[:resource] != McpOauth.resource_url
+    if params[:resource] != McpOauth.resource_url
       grant.destroy!
       return token_error('invalid_target')
     end

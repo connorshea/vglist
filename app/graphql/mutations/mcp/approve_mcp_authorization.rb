@@ -9,7 +9,7 @@ class Mutations::Mcp::ApproveMcpAuthorization < Mutations::BaseMutation
   argument :code_challenge, String, required: true, description: "The PKCE `code_challenge` query parameter."
   argument :code_challenge_method, String, required: true, description: "The `code_challenge_method` query parameter. Must be `S256`."
   argument :state, String, required: false, description: "The `state` query parameter, passed back to the client unchanged."
-  argument :resource, String, required: false, description: "The `resource` query parameter. If given, must be the MCP server's URL."
+  argument :resource, String, required: false, description: "The `resource` query parameter. Must be the MCP server's URL."
   argument :approve, Boolean, required: true, description: "Whether the user approved the request. If false, the client is told access was denied."
 
   field :redirect_url, String, null: true, description: "Where to send the browser next. `null` if there are errors, in which case the browser must not be redirected."

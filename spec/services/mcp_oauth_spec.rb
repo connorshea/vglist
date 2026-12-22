@@ -17,7 +17,6 @@ RSpec.describe McpOauth do
 
     it 'accepts a request from claude.ai' do
       expect(described_class.authorization_request_error(**valid)).to be_nil
-      expect(described_class.authorization_request_error(**valid, resource: nil)).to be_nil
     end
 
     it 'accepts a request from ChatGPT on either of its callbacks' do
@@ -46,8 +45,9 @@ RSpec.describe McpOauth do
       expect(described_class.authorization_request_error(**valid, code_challenge: 'short')).to be_present
     end
 
-    it 'rejects other resources' do
+    it 'rejects other or missing resources' do
       expect(described_class.authorization_request_error(**valid, resource: 'https://evil.example/mcp')).to be_present
+      expect(described_class.authorization_request_error(**valid, resource: nil)).to be_present
     end
   end
 
