@@ -62,23 +62,12 @@ module VglistMcp
         }
       }.freeze
 
-      # The fields update_library_entry can clear by passing null. Platforms
-      # and stores are cleared with an empty list instead, and the replay
-      # count can be reset to 0, so they stay non-nullable. Adding a game
-      # uses ENTRY_PROPERTIES as is, so null is rejected there.
-      CLEARABLE_PROPERTIES = %i[completion_status rating hours_played start_date completion_date].freeze
-
-      CLEAR_HINT = ' Pass null to clear it, but only when the user asked to clear or remove it.'
-
-      # ENTRY_PROPERTIES, with the clearable fields also accepting null.
-      UPDATE_ENTRY_PROPERTIES = ENTRY_PROPERTIES.to_h do |key, schema|
-        next [key, schema] unless CLEARABLE_PROPERTIES.include?(key)
-
-        nullable = schema.merge(type: [schema[:type], 'null'], description: schema[:description] + CLEAR_HINT)
-        # An enum restricts the value too, so null has to be one of its values.
-        nullable[:enum] = [*schema[:enum], nil] if schema.key?(:enum)
-        [key, nullable.freeze]
-      end.freeze
+      # The fields update_library_entry can clear, by naming them in its
+      # `clear` list. A null value is still rejected everywhere: some models
+      # send null for optional arguments they mean to leave out, and that must
+      # never wipe a field. Platforms and stores are cleared with an empty
+      # list, and the replay count can be reset to 0.
+      CLEARABLE_PROPERTIES = %w[completion_status rating hours_played start_date completion_date].freeze
 
       class << self
         def frontend_url
@@ -146,19 +135,10 @@ module VglistMcp
 
         # Turn tool arguments into GamePurchase attributes. Only keys the
         # model actually sent are included, so an update never touches a
-        # field the user didn't mention. With allow_clear: true, a null for
-        # one of CLEARABLE_PROPERTIES clears that field. Returns
-        # [attributes, error].
-        def entry_attributes(arguments, allow_clear: false)
+        # field the user didn't mention. Returns [attributes, error].
+        def entry_attributes(arguments)
           attributes = {}
           arguments.slice(*ENTRY_PROPERTIES.keys).each do |key, value|
-            if value.nil?
-              return [nil, "#{key} can't be null."] unless allow_clear && CLEARABLE_PROPERTIES.include?(key)
-
-              attributes[key] = nil
-              next
-            end
-
             case key
             when :start_date, :completion_date
               date = parse_date(value)
