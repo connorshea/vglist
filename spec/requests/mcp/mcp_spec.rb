@@ -248,6 +248,13 @@ RSpec.describe 'MCP server', type: :request do
     end
   end
 
+  it 'rejects numbers too big for the database as tool errors', :aggregate_failures do
+    entry = create(:game_purchase, user: admin)
+
+    expect(call_tool('update_library_entry', { game_id: entry.game_id, replay_count: 3_000_000_000 })).to include('isError' => true)
+    expect(call_tool('get_my_library', { offset: 10**20 })).to include('isError' => true)
+  end
+
   describe 'remove_game_from_library' do
     it 'removes an entry from my library' do
       entry = create(:game_purchase, user: admin)

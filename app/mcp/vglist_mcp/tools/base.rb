@@ -8,6 +8,9 @@ module VglistMcp
     class Base < MCP::Tool
       COMPLETION_STATUSES = GamePurchase.completion_statuses.keys.freeze
 
+      # The largest value a 4-byte integer column can hold.
+      MAX_INTEGER = 2_147_483_647
+
       # The library entry fields a tool may set. `comments` (the review) is
       # deliberately not here: no tool can ever read or write it.
       ENTRY_PROPERTIES = {
@@ -31,6 +34,7 @@ module VglistMcp
         replay_count: {
           type: 'integer',
           minimum: 0,
+          maximum: MAX_INTEGER,
           description: 'How many times the user has replayed the game. Only set this when the user said it.'
         },
         start_date: {

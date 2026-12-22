@@ -21,7 +21,7 @@ module VglistMcp
           platform_id: { type: 'integer', description: 'Only games owned on this platform, from list_platforms_and_stores.' },
           sort: { type: 'string', enum: SORTS.keys, description: 'Sort order. Defaults to name.' },
           limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT, description: "Entries per page. Defaults to #{MAX_LIMIT}." },
-          offset: { type: 'integer', minimum: 0, description: 'How many entries to skip, for pagination.' }
+          offset: { type: 'integer', minimum: 0, maximum: MAX_INTEGER, description: 'How many entries to skip, for pagination.' }
         },
         additionalProperties: false
       )
