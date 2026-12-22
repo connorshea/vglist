@@ -79,6 +79,10 @@ RSpec.describe 'MCP server', type: :request do
       'search_games', 'get_game', 'list_platforms_and_stores', 'get_my_library',
       'add_game_to_library', 'update_library_entry', 'remove_game_from_library'
     )
+    # Tools that overwrite or delete data, so assistants can ask first.
+    expect(tools.select { |tool| tool.dig('annotations', 'destructiveHint') }.pluck('name')).to contain_exactly(
+      'update_library_entry', 'remove_game_from_library'
+    )
   end
 
   it 'never exposes the review field in any tool schema' do

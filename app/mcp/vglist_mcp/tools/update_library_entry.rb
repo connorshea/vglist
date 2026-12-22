@@ -14,7 +14,7 @@ module VglistMcp
         required: ['game_id'],
         additionalProperties: false
       )
-      annotations(read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
+      annotations(read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: false)
 
       def self.call(server_context:, game_id:, **arguments)
         user = current_user(server_context)
