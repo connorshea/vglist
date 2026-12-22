@@ -338,6 +338,48 @@ RSpec.describe "Rack::Attack throttling", type: :request do
     end
   end
 
+  describe "MCP throttles" do
+    def mcp_from(ip, token: nil)
+      headers = { 'REMOTE_ADDR' => ip, 'Content-Type' => 'application/json' }
+      headers['Authorization'] = "Bearer #{token}" if token
+      post '/mcp', params: { jsonrpc: '2.0', id: 1, method: 'ping' }.to_json, headers: headers
+    end
+
+    it "limits each access token to 60 requests a minute", :aggregate_failures do
+      60.times { |i| mcp_from("10.14.0.#{i}", token: 'vgla_one') }
+      expect(response).to have_http_status(:unauthorized)
+
+      mcp_from('10.14.1.1', token: 'vgla_one')
+      expect(response).to have_http_status(:too_many_requests)
+
+      # Another token is unaffected.
+      mcp_from('10.14.1.2', token: 'vgla_two')
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "limits requests without a token to 20 a minute per IP", :aggregate_failures do
+      20.times { mcp_from('10.15.0.1') }
+      expect(response).to have_http_status(:unauthorized)
+
+      mcp_from('10.15.0.1')
+      expect(response).to have_http_status(:too_many_requests)
+    end
+
+    it "limits each IP to 120 MCP requests a minute across tokens" do
+      120.times { |i| mcp_from('10.16.0.1', token: "vgla_#{i}") }
+      mcp_from('10.16.0.1', token: 'vgla_fresh')
+      expect(response).to have_http_status(:too_many_requests)
+    end
+
+    it "limits OAuth token requests to 20 a minute per IP", :aggregate_failures do
+      20.times { post '/oauth/token', params: { grant_type: 'nope' }, headers: { 'REMOTE_ADDR' => '10.17.0.1' } }
+      expect(response).to have_http_status(:bad_request)
+
+      post '/oauth/token', params: { grant_type: 'nope' }, headers: { 'REMOTE_ADDR' => '10.17.0.1' }
+      expect(response).to have_http_status(:too_many_requests)
+    end
+  end
+
   describe "per-IP GraphQL throttle" do
     def graphql_from(ip)
       post graphql_path, params: { query: '{ __typename }' }, headers: { 'REMOTE_ADDR' => ip }

@@ -23,6 +23,10 @@ module RackAttackConfig
   # Avatar uploads, which store a file and generate variants.
   AVATAR_UPLOAD_PATHS = %w[/api/users/me/avatar].freeze
 
+  # The MCP server and the OAuth token endpoint claude.ai uses to connect.
+  MCP_PATH = '/mcp'
+  OAUTH_TOKEN_PATH = '/oauth/token'
+
   module_function
 
   # POST, or GET (or HEAD) with a persisted document ID. GET responses served
@@ -33,6 +37,21 @@ module RackAttackConfig
 
   def avatar_upload_request?(req)
     req.post? && AVATAR_UPLOAD_PATHS.include?(path(req))
+  end
+
+  def mcp_request?(req)
+    path(req) == MCP_PATH
+  end
+
+  def oauth_token_request?(req)
+    req.post? && path(req) == OAUTH_TOKEN_PATH
+  end
+
+  # A digest of the bearer token, so each MCP connection gets its own
+  # counter without keeping tokens in the cache. nil without a token.
+  def bearer_token_digest(req)
+    token = req.get_header('HTTP_AUTHORIZATION').to_s[/\ABearer\s+(\S+)\z/i, 1]
+    token && OpenSSL::Digest.hexdigest('SHA256', token)
   end
 
   def auth_request?(req)
@@ -241,6 +260,29 @@ end
 # variants, so keep it well below anything a person would hit by retrying.
 Rack::Attack.throttle('avatar_upload/ip', limit: 10, period: 1.minute) do |req|
   RackAttackConfig.client_ip(req) if RackAttackConfig.avatar_upload_request?(req)
+end
+
+# MCP server limits, separate from graphql/ip so MCP traffic can't eat the
+# SPA's budget. A chat turn makes a handful of tool calls, so these leave
+# plenty of room for normal use while stopping a runaway client.
+# Per connection (access token), and per IP across all connections.
+Rack::Attack.throttle('mcp/token', limit: 60, period: 1.minute) do |req|
+  RackAttackConfig.bearer_token_digest(req) if RackAttackConfig.mcp_request?(req)
+end
+
+Rack::Attack.throttle('mcp/ip', limit: 120, period: 1.minute) do |req|
+  RackAttackConfig.client_ip(req) if RackAttackConfig.mcp_request?(req)
+end
+
+# Requests without a token only get a 401, so they need far less room.
+# Guessing tokens is covered by mcp/ip (they are 40 random characters).
+Rack::Attack.throttle('mcp/unauthenticated/ip', limit: 20, period: 1.minute) do |req|
+  RackAttackConfig.client_ip(req) if RackAttackConfig.mcp_request?(req) && RackAttackConfig.bearer_token_digest(req).nil?
+end
+
+# Code exchanges and refreshes. Claude refreshes about once an hour.
+Rack::Attack.throttle('oauth/token/ip', limit: 20, period: 1.minute) do |req|
+  RackAttackConfig.client_ip(req) if RackAttackConfig.oauth_token_request?(req)
 end
 
 Rack::Attack.throttled_responder = lambda do |req|
