@@ -8,13 +8,13 @@
       </p>
 
       <div class="set-field mcp-url-field">
-        <label for="mcp-server-url">MCP server URL</label>
+        <span id="mcp-server-url-label" class="set-label">MCP server URL</span>
         <div class="mcp-url-row">
-          <input id="mcp-server-url" class="set-input" type="text" :value="serverUrl" readonly @focus="selectAll" />
+          <code id="mcp-server-url" class="mcp-url" aria-labelledby="mcp-server-url-label">{{ serverUrl }}</code>
           <button type="button" class="set-btn" aria-label="Copy MCP server URL" @click="copyUrl">
             <Check v-if="copyState === 'copied'" :size="15" :stroke-width="2" aria-hidden="true" />
             <Copy v-else :size="15" :stroke-width="2" aria-hidden="true" />
-            <span aria-hidden="true">{{ copyState === "copied" ? "Copied" : "Copy" }}</span>
+            <span class="mcp-copy-label" aria-hidden="true">{{ copyState === "copied" ? "Copied" : "Copy" }}</span>
           </button>
           <span class="is-sr-only" role="status">{{ copyAnnouncement }}</span>
         </div>
@@ -151,10 +151,6 @@ function describe(connection: McpConnectedApp): string {
     : `${connected} · Not used yet`;
 }
 
-function selectAll(event: FocusEvent) {
-  (event.target as HTMLInputElement).select();
-}
-
 // ── Assistant tabs ──────────────────────────────────────────────────
 
 // The apps McpOauth::CLIENTS lets connect.
@@ -256,11 +252,24 @@ async function handleDisconnect() {
   gap: 8px;
 }
 
-.mcp-url-row .set-input {
+/* Text, not an input: phones force inputs to 16px (no zoom on focus), which
+   cut the URL off. This wraps instead, and one tap selects all of it. */
+.mcp-url {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .mcp-url-row .set-btn {
@@ -339,5 +348,39 @@ async function handleDisconnect() {
   font-size: 13px;
   color: var(--color-text-secondary);
   margin: 0;
+}
+/* Phones: an icon-only copy button leaves more room for the URL, the
+   assistant tabs split the width, and the steps get a tighter indent. */
+@media (max-width: 768px) {
+  .mcp-url-row .set-btn {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .mcp-copy-label {
+    display: none;
+  }
+
+  .mcp-client-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+  }
+
+  .mcp-client-tab {
+    padding: 0.45rem 0.5rem;
+  }
+
+  .mcp-steps {
+    padding-left: 18px;
+    line-height: 1.5;
+  }
+
+  .mcp-steps li + li {
+    margin-top: 6px;
+  }
 }
 </style>

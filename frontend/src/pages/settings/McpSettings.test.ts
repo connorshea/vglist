@@ -52,12 +52,12 @@ describe("McpSettings", () => {
 
   it("shows the MCP server URL and copies it", async () => {
     const wrapper = mount(McpSettings, mountOptions);
-    const input = wrapper.get<HTMLInputElement>("#mcp-server-url");
+    const url = wrapper.get("#mcp-server-url").text();
 
-    expect(input.element.value).toMatch(/\/mcp$/);
+    expect(url).toMatch(/\/mcp$/);
     await wrapper.get('button[aria-label="Copy MCP server URL"]').trigger("click");
     await flushPromises();
-    expect(writeText).toHaveBeenCalledWith(input.element.value);
+    expect(writeText).toHaveBeenCalledWith(url);
     wrapper.unmount();
   });
 
