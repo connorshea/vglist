@@ -17,6 +17,9 @@ module VglistMcp
       Before adding a game, use search_games to find its ID, and confirm with the
       user when more than one game could match. Use list_platforms_and_stores to
       turn platform and store names into IDs.
+      You can read the user's own reviews (get_game), but no tool can write,
+      edit, or clear one. Removing a game also deletes its review, so mention
+      the review before removing a game that has one.
     TEXT
 
     TOOLS = [

@@ -122,14 +122,31 @@ RSpec.describe 'MCP server', type: :request do
   end
 
   describe 'get_game' do
-    it 'returns details and my entry, without the review' do
+    it 'returns details and my entry, with my review', :aggregate_failures do
       game = create(:game, name: 'Celeste')
-      create(:game_purchase, user: admin, game: game, rating: 95, comments: 'secret review')
+      create(:game_purchase, user: admin, game: game, rating: 95, comments: 'my review')
 
       result = call_tool('get_game', { game_id: game.id })
       expect(result['structuredContent']).to include('name' => 'Celeste', 'url' => "http://localhost:5173/games/#{game.id}")
-      expect(result['structuredContent']['my_library_entry']['rating']).to eq(95)
-      expect(result.to_json).not_to include('secret review')
+      expect(result['structuredContent']['my_library_entry']).to include('rating' => 95, 'review' => 'my review', 'has_review' => true)
+    end
+
+    it 'returns a null review when mine is blank' do
+      game = create(:game)
+      create(:game_purchase, user: admin, game: game, comments: '')
+
+      entry = call_tool('get_game', { game_id: game.id })['structuredContent']['my_library_entry']
+      expect(entry).to include('review' => nil, 'has_review' => false)
+    end
+
+    it "never returns another user's review of the same game", :aggregate_failures do
+      game = create(:game)
+      create(:game_purchase, user: create(:user), game: game, comments: 'their review')
+      create(:game_purchase, user: admin, game: game)
+
+      result = call_tool('get_game', { game_id: game.id })
+      expect(result['structuredContent']['my_library_entry']).to include('review' => nil, 'has_review' => false)
+      expect(result.to_json).not_to include('their review')
     end
 
     it 'reports a missing game as a tool error' do
@@ -149,14 +166,19 @@ RSpec.describe 'MCP server', type: :request do
   end
 
   describe 'get_my_library' do
-    it "lists only the current user's library, without reviews" do
-      mine = create(:game_purchase, user: admin, comments: 'my review', completion_status: :completed)
-      create(:game_purchase, user: create(:user))
+    it "lists only the current user's library, saying whether each has a review but not its text", :aggregate_failures do
+      reviewed = create(:game_purchase, user: admin, comments: 'my review', completion_status: :completed)
+      unreviewed = create(:game_purchase, user: admin)
+      create(:game_purchase, user: create(:user), game: unreviewed.game, comments: 'their review')
 
       result = call_tool('get_my_library')
-      expect(result['structuredContent']['total_count']).to eq(1)
-      expect(result['structuredContent']['entries'].first['game']['id']).to eq(mine.game_id)
+      entries = result['structuredContent']['entries'].index_by { |entry| entry['game']['id'] }
+      expect(result['structuredContent']['total_count']).to eq(2)
+      expect(entries[reviewed.game_id]).to include('has_review' => true)
+      expect(entries[unreviewed.game_id]).to include('has_review' => false)
+      expect(entries.values).to all(satisfy { |entry| !entry.key?('review') })
       expect(result.to_json).not_to include('my review')
+      expect(result.to_json).not_to include('their review')
     end
 
     it 'filters and paginates' do
@@ -185,10 +207,11 @@ RSpec.describe 'MCP server', type: :request do
       expect(entry.platforms).to eq([platform])
     end
 
-    it 'refuses to set the review' do
+    it 'refuses to set the review', :aggregate_failures do
       result = call_tool('add_game_to_library', { game_id: game.id, comments: 'Great game' })
-
       expect(result['isError']).to be(true)
+      expect(call_tool('add_game_to_library', { game_id: game.id, review: 'Great game' })['isError']).to be(true)
+
       expect(admin.game_purchases.count).to eq(0)
     end
 
@@ -233,10 +256,12 @@ RSpec.describe 'MCP server', type: :request do
       expect(entry.reload.completion_date).to eq(Date.new(2026, 7, 4))
     end
 
-    it 'refuses to set the review' do
+    it 'refuses to set the review', :aggregate_failures do
       result = call_tool('update_library_entry', { game_id: entry.game_id, comments: 'changed' })
-
       expect(result['isError']).to be(true)
+      expect(call_tool('update_library_entry', { game_id: entry.game_id, review: 'changed' })['isError']).to be(true)
+      expect(call_tool('update_library_entry', { game_id: entry.game_id, review: nil })['isError']).to be(true)
+
       expect(entry.reload.comments).to eq('keep me')
     end
 
