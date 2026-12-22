@@ -41,17 +41,20 @@
       </div>
 
       <div id="mcp-client-panel" role="tabpanel" :aria-labelledby="`mcp-client-tab-${activeClient}`">
-        <ol v-if="activeClient === 'claude'" class="mcp-steps">
-          <li>
-            In claude.ai, go to
-            <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer"
-              >Customize › Connectors</a
-            >
-            and choose <b>Add custom connector</b>.
-          </li>
-          <li>Name it "vglist", paste the URL above, and add it.</li>
-          <li>Click <b>Connect</b>, then approve the connection on the vglist page that opens.</li>
-        </ol>
+        <template v-if="activeClient === 'claude'">
+          <a :href="claudeAddUrl" class="set-btn is-primary mcp-add-link" target="_blank" rel="noopener noreferrer">
+            <ExternalLink :size="15" :stroke-width="2" aria-hidden="true" />
+            <span>Add to Claude</span>
+            <span class="is-sr-only">(opens claude.ai in a new tab)</span>
+          </a>
+          <ol class="mcp-steps">
+            <li>
+              Click <b>Add to Claude</b>. It opens claude.ai with the name and URL filled in; check the URL and click
+              <b>Add</b>.
+            </li>
+            <li>Click <b>Connect</b>, then approve the connection on the vglist page that opens.</li>
+          </ol>
+        </template>
         <ol v-else class="mcp-steps">
           <li>
             In ChatGPT, go to
@@ -115,7 +118,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
-import { Check, Copy, Unplug } from "@lucide/vue";
+import { Check, Copy, ExternalLink, Unplug } from "@lucide/vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { gqlClient } from "@/graphql/client";
 import { useQuery } from "@/composables/useGraphQL";
@@ -134,6 +137,15 @@ const { show: showSnackbar } = useSnackbar();
 
 // The MCP server lives on the API host (McpController).
 const serverUrl = new URL("/mcp", import.meta.env.VITE_API_URL || window.location.origin).toString();
+
+// claude.ai opens its Add custom connector dialog with these filled in, and
+// asks the user to check the URL: https://github.com/anthropics/claude-ai-mcp/issues/74
+// ChatGPT has no such link.
+const claudeAddUrl = `https://claude.ai/customize/connectors?${new URLSearchParams({
+  modal: "add-custom-connector",
+  connectorName: "vglist",
+  connectorUrl: serverUrl
+}).toString()}`;
 
 const { data, loading, error, refetch } = useQuery<GetCurrentUserMcpConnectedAppsQuery>(
   GET_CURRENT_USER_MCP_CONNECTED_APPS
@@ -314,6 +326,11 @@ async function handleDisconnect() {
 .mcp-client-tab:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+.mcp-add-link {
+  margin-bottom: 12px;
+  text-decoration: none;
 }
 
 .mcp-steps {
