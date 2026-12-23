@@ -357,22 +357,22 @@ RSpec.describe "Rack::Attack throttling", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "limits requests without a token to 20 a minute per IP", :aggregate_failures do
-      20.times { mcp_from('10.15.0.1') }
+    it "limits requests without a token to 60 a minute per IP", :aggregate_failures do
+      60.times { mcp_from('10.15.0.1') }
       expect(response).to have_http_status(:unauthorized)
 
       mcp_from('10.15.0.1')
       expect(response).to have_http_status(:too_many_requests)
     end
 
-    it "limits each IP to 120 MCP requests a minute across tokens" do
-      120.times { |i| mcp_from('10.16.0.1', token: "vgla_#{i}") }
+    it "limits each IP to 600 MCP requests a minute across tokens" do
+      600.times { |i| mcp_from('10.16.0.1', token: "vgla_#{i}") }
       mcp_from('10.16.0.1', token: 'vgla_fresh')
       expect(response).to have_http_status(:too_many_requests)
     end
 
-    it "limits OAuth token requests to 20 a minute per IP", :aggregate_failures do
-      20.times { post '/oauth/token', params: { grant_type: 'nope' }, headers: { 'REMOTE_ADDR' => '10.17.0.1' } }
+    it "limits OAuth token requests to 120 a minute per IP", :aggregate_failures do
+      120.times { post '/oauth/token', params: { grant_type: 'nope' }, headers: { 'REMOTE_ADDR' => '10.17.0.1' } }
       expect(response).to have_http_status(:bad_request)
 
       post '/oauth/token', params: { grant_type: 'nope' }, headers: { 'REMOTE_ADDR' => '10.17.0.1' }
