@@ -41,7 +41,7 @@ Rails.application.routes.draw do
   post "/graphql", to: "graphql#execute"
   get "/graphql", to: "graphql#execute"
 
-  # MCP server for claude.ai (admin-only for now), and the OAuth endpoints
+  # MCP server for claude.ai and ChatGPT, and the OAuth endpoints
   # Claude uses to connect to it. See McpController and McpOauth. The
   # consent page is the SPA's /oauth/authorize route.
   get '/.well-known/oauth-protected-resource(/mcp)', to: 'mcp_oauth#protected_resource', format: false
