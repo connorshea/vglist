@@ -21,8 +21,11 @@ module VglistMcp
       To clear a field on a library entry, list it in update_library_entry's
       `clear` (never send null), and only when the user asked to clear or
       remove that value.
-      To show the user their library with covers, call show_my_library once,
-      after all edits are done, not after each one. After adding or updating
+      When the user asks which of their games match something, such as what
+      they're playing or what's in their backlog, answer with show_my_library
+      and the matching filters rather than a text list. To show the user their
+      library with covers after edits, call show_my_library once, after all
+      edits are done, not after each one. After adding or updating
       games, call show_library_changes once with every game you added or
       updated, so the user sees them; never call it after each edit.
       You can read the user's own reviews (get_game), but no tool can write,
