@@ -5,11 +5,10 @@ import { APPROVE_MCP_AUTHORIZATION } from "@/graphql/mutations/mcp";
 
 // ── Hoisted mocks ─────────────────────────────────────────────────
 
-const { mockRoute, mockRequest, mockAssign, authState } = vi.hoisted(() => ({
+const { mockRoute, mockRequest, mockAssign } = vi.hoisted(() => ({
   mockRoute: { query: {} },
   mockRequest: vi.fn<(query: unknown, variables?: Record<string, unknown>) => Promise<unknown>>(),
-  mockAssign: vi.fn<(url: string) => void>(),
-  authState: { isAdmin: true }
+  mockAssign: vi.fn<(url: string) => void>()
 }));
 
 vi.mock("vue-router", () => ({
@@ -21,7 +20,7 @@ vi.mock("@/graphql/client", () => ({
 }));
 
 vi.mock("@/stores/auth", () => ({
-  useAuthStore: () => ({ isAdmin: authState.isAdmin, user: { username: "connor" } })
+  useAuthStore: () => ({ user: { username: "connor" } })
 }));
 
 const mountOptions = { global: { stubs: { RouterLink: true } } };
@@ -47,7 +46,6 @@ describe("OauthAuthorizePage", () => {
     mockRoute.query = { ...validQuery };
     mockRequest.mockReset();
     mockAssign.mockReset();
-    authState.isAdmin = true;
     Object.defineProperty(window, "location", { value: { assign: mockAssign }, configurable: true });
   });
 
@@ -123,14 +121,6 @@ describe("OauthAuthorizePage", () => {
     expect(wrapper.get('[role="alert"]').text()).toContain("That redirect URL is not allowed.");
     expect(mockAssign).not.toHaveBeenCalled();
     expect(buttons(wrapper)).toEqual([]);
-  });
-
-  it("tells non-admins it's admin-only and only offers Cancel", () => {
-    authState.isAdmin = false;
-    const wrapper = mount(OauthAuthorizePage, mountOptions);
-
-    expect(wrapper.get('[role="alert"]').text()).toContain("only available to admins");
-    expect(buttons(wrapper)).toEqual(["Cancel"]);
   });
 
   it("explains a link with missing parameters and offers no buttons", () => {

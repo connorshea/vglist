@@ -352,7 +352,7 @@ const router = createRouter({
           path: "mcp",
           name: "settingsMcp",
           component: () => import("@/pages/settings/McpSettings.vue"),
-          meta: { title: "MCP Settings", requiresAdmin: true }
+          meta: { title: "MCP Settings" }
         }
       ]
     },

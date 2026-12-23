@@ -115,9 +115,6 @@ const problem = computed(() => {
   if (missingParams) {
     return "This link is missing some details. Start connecting again from the app.";
   }
-  if (!authStore.isAdmin) {
-    return "The vglist MCP server is only available to admins right now.";
-  }
   return serverError.value;
 });
 
