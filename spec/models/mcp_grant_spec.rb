@@ -47,6 +47,34 @@ RSpec.describe McpGrant, type: :model do
         expect { create_grant }.not_to change(described_class, :count)
       end
     end
+
+    it 'cleans up codes that were tried after they expired' do
+      _grant, code = create_grant
+      travel 2.minutes do
+        described_class.consume_code(code)
+        expect { create_grant }.not_to change(described_class, :count)
+      end
+    end
+
+    it 'cleans up connections whose refresh token expired' do
+      grant, code = create_grant
+      described_class.consume_code(code)
+      grant.issue_tokens!
+      travel McpGrant::REFRESH_TOKEN_LIFETIME + 1.day do
+        create_grant
+        expect(described_class.exists?(grant.id)).to be(false)
+      end
+    end
+
+    it 'keeps connections that can still refresh' do
+      grant, code = create_grant
+      described_class.consume_code(code)
+      grant.issue_tokens!
+      travel 2.days do
+        create_grant
+        expect(described_class.exists?(grant.id)).to be(true)
+      end
+    end
   end
 
   describe '#valid_code_verifier?' do

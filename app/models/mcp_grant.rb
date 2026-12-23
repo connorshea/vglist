@@ -44,8 +44,7 @@ class McpGrant < ApplicationRecord
     # Start a grant for an approved authorization request. Returns the grant
     # and the plaintext authorization code.
     def create_with_code!(user:, client_id:, redirect_uri:, code_challenge:, scope:)
-      # Codes nobody redeemed are useless after a minute.
-      where(access_token_digest: nil).where(code_expires_at: ...Time.current).delete_all
+      prune!
 
       code = generate(CODE_PREFIX)
       grant = create!(
@@ -58,6 +57,14 @@ class McpGrant < ApplicationRecord
         code_expires_at: CODE_LIFETIME.from_now
       )
       [grant, code]
+    end
+
+    # Delete grants that can never be used again: codes nobody redeemed are
+    # useless after a minute, and a connection whose refresh token expired
+    # has to start over with a new grant.
+    def prune!
+      where(access_token_digest: nil).where(created_at: ...CODE_LIFETIME.ago).delete_all
+      where(refresh_token_expires_at: ...Time.current).delete_all
     end
 
     # The grant for an unexpired, unused authorization code, or nil. The code
