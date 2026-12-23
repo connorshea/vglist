@@ -4,7 +4,7 @@
 # and ChatGPT.
 # It's never public: every request, including `initialize` and `tools/list`,
 # needs an OAuth access token from McpOauthController, and only users allowed
-# by McpPolicy (admins, for now) can get one or use one.
+# by McpPolicy (confirmed, unbanned accounts) can get one or use one.
 #
 # The server is stateless: each POST is a complete JSON-RPC exchange, answered
 # with a single JSON response, so no session or stream outlives the request.
@@ -78,6 +78,6 @@ class McpController < ApplicationController
   end
 
   def user_not_authorized
-    render json: { error: 'The vglist MCP server is only available to admins right now.' }, status: :forbidden
+    render json: { error: "This account can't use the vglist MCP server." }, status: :forbidden
   end
 end

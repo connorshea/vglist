@@ -14,13 +14,13 @@ RSpec.describe McpPolicy, type: :policy do
   context 'when a member' do
     let(:user) { create(:confirmed_user) }
 
-    it { should forbid_action(:use) }
+    it { should permit_action(:use) }
   end
 
   context 'when a moderator' do
     let(:user) { create(:confirmed_moderator) }
 
-    it { should forbid_action(:use) }
+    it { should permit_action(:use) }
   end
 
   context 'when an admin' do
@@ -29,8 +29,14 @@ RSpec.describe McpPolicy, type: :policy do
     it { should permit_action(:use) }
   end
 
-  context 'when a banned admin' do
-    let(:user) { create(:confirmed_admin, banned: true) }
+  context 'when unconfirmed' do
+    let(:user) { create(:user) }
+
+    it { should forbid_action(:use) }
+  end
+
+  context 'when a banned member' do
+    let(:user) { create(:confirmed_user, banned: true) }
 
     it { should forbid_action(:use) }
   end

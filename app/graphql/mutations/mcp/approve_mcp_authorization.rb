@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class Mutations::Mcp::ApproveMcpAuthorization < Mutations::BaseMutation
-  description "Answer an MCP client's (claude.ai's or ChatGPT's) OAuth authorization request from the consent page. Returns the URL to send the browser back to, with an authorization code if the user approved. Only admins can use the MCP server for now."
+  description "Answer an MCP client's (claude.ai's or ChatGPT's) OAuth authorization request from the consent page. Returns the URL to send the browser back to, with an authorization code if the user approved. Banned and unconfirmed accounts can't use the MCP server."
 
   argument :client_id, String, required: true, description: "The `client_id` query parameter of the authorization request."
   argument :redirect_uri, String, required: true, description: "The `redirect_uri` query parameter."
@@ -31,7 +31,7 @@ class Mutations::Mcp::ApproveMcpAuthorization < Mutations::BaseMutation
 
     return { redirect_url: McpOauth.redirect_url(redirect_uri, error: 'access_denied', state: state), errors: [] } unless approve
 
-    return { redirect_url: nil, errors: ["The vglist MCP server is only available to admins right now."] } unless McpPolicy.new(user).use?
+    return { redirect_url: nil, errors: ["This account can't use the vglist MCP server."] } unless McpPolicy.new(user).use?
 
     _grant, code = McpGrant.create_with_code!(
       user: user,

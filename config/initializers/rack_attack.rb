@@ -265,23 +265,27 @@ end
 # MCP server limits, separate from graphql/ip so MCP traffic can't eat the
 # SPA's budget. A chat turn makes a handful of tool calls, so these leave
 # plenty of room for normal use while stopping a runaway client.
-# Per connection (access token), and per IP across all connections.
+# Per connection (access token), and per IP across all connections. Every
+# Claude and ChatGPT user reaches us from those apps' shared egress IPs, so
+# the per-IP limits are a backstop against floods, sized for many users at
+# once; the per-token limit is the one that stops a single runaway client.
 Rack::Attack.throttle('mcp/token', limit: 80, period: 1.minute) do |req|
   RackAttackConfig.bearer_token_digest(req) if RackAttackConfig.mcp_request?(req)
 end
 
-Rack::Attack.throttle('mcp/ip', limit: 120, period: 1.minute) do |req|
+Rack::Attack.throttle('mcp/ip', limit: 600, period: 1.minute) do |req|
   RackAttackConfig.client_ip(req) if RackAttackConfig.mcp_request?(req)
 end
 
 # Requests without a token only get a 401, so they need far less room.
 # Guessing tokens is covered by mcp/ip (they are 40 random characters).
-Rack::Attack.throttle('mcp/unauthenticated/ip', limit: 20, period: 1.minute) do |req|
+Rack::Attack.throttle('mcp/unauthenticated/ip', limit: 60, period: 1.minute) do |req|
   RackAttackConfig.client_ip(req) if RackAttackConfig.mcp_request?(req) && RackAttackConfig.bearer_token_digest(req).nil?
 end
 
-# Code exchanges and refreshes. Claude refreshes about once an hour.
-Rack::Attack.throttle('oauth/token/ip', limit: 20, period: 1.minute) do |req|
+# Code exchanges and refreshes. Each connection refreshes about once an hour,
+# all of them from the same shared Claude and ChatGPT IPs.
+Rack::Attack.throttle('oauth/token/ip', limit: 120, period: 1.minute) do |req|
   RackAttackConfig.client_ip(req) if RackAttackConfig.oauth_token_request?(req)
 end
 

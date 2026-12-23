@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe "GraphQL MCP mutations", type: :request do
-  let(:admin) { create(:confirmed_admin) }
+  let(:member) { create(:confirmed_user) }
   let(:challenge) { Base64.urlsafe_encode64(OpenSSL::Digest.digest('SHA256', 'verifier'), padding: false) }
 
   let(:approve_query) do
@@ -40,7 +40,7 @@ RSpec.describe "GraphQL MCP mutations", type: :request do
     JSON.parse(response.body)
   end
 
-  def approve(user: admin, **overrides)
+  def approve(user: member, **overrides)
     graphql(approve_query, variables: request_variables.merge(overrides), user: user)
   end
 
@@ -55,7 +55,7 @@ RSpec.describe "GraphQL MCP mutations", type: :request do
 
       expect(params['code']).to start_with('vglc_')
       expect(params).to include('state' => 'abc', 'iss' => McpOauth.issuer)
-      expect(McpGrant.consume_code(params['code']).user).to eq(admin)
+      expect(McpGrant.consume_code(params['code']).user).to eq(member)
     end
 
     it 'redirects with access_denied when the user declines' do
@@ -73,11 +73,11 @@ RSpec.describe "GraphQL MCP mutations", type: :request do
       expect(result['redirectUrl']).to be_nil
     end
 
-    it "doesn't let non-admins connect" do
-      result = approve(user: create(:confirmed_user)).dig('data', 'approveMcpAuthorization')
+    it "doesn't let unconfirmed users connect" do
+      result = approve(user: create(:user)).dig('data', 'approveMcpAuthorization')
 
       expect(result['redirectUrl']).to be_nil
-      expect(result['errors']).to eq(['The vglist MCP server is only available to admins right now.'])
+      expect(result['errors']).to eq(["This account can't use the vglist MCP server."])
       expect(McpGrant.count).to eq(0)
     end
 
@@ -100,24 +100,24 @@ RSpec.describe "GraphQL MCP mutations", type: :request do
       GQL
     end
 
-    let!(:grant) { create(:mcp_grant, :connected, user: admin) }
+    let!(:grant) { create(:mcp_grant, :connected, user: member) }
 
     it 'lists connected clients to their owner only' do
-      result = graphql(connections_query, variables: { id: admin.id }, user: admin)
+      result = graphql(connections_query, variables: { id: member.id }, user: member)
       expect(result.dig('data', 'user', 'mcpConnectedApps')).to contain_exactly(include('id' => grant.id.to_s, 'clientName' => 'Claude'))
 
-      result = graphql(connections_query, variables: { id: admin.id }, user: create(:confirmed_admin))
+      result = graphql(connections_query, variables: { id: member.id }, user: create(:confirmed_admin))
       expect(result.dig('data', 'user', 'mcpConnectedApps')).to be_nil
     end
 
     it "doesn't list codes that were never redeemed" do
-      create(:mcp_grant, user: admin)
-      result = graphql(connections_query, variables: { id: admin.id }, user: admin)
+      create(:mcp_grant, user: member)
+      result = graphql(connections_query, variables: { id: member.id }, user: member)
       expect(result.dig('data', 'user', 'mcpConnectedApps').size).to eq(1)
     end
 
     it 'disconnects a client' do
-      result = graphql(disconnect_query, variables: { id: grant.id }, user: admin)
+      result = graphql(disconnect_query, variables: { id: grant.id }, user: member)
 
       expect(result.dig('data', 'disconnectMcpConnection', 'disconnected')).to be(true)
       expect(McpGrant.exists?(grant.id)).to be(false)

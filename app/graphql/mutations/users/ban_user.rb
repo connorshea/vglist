@@ -18,6 +18,10 @@ class Mutations::Users::BanUser < Mutations::BaseMutation
 
     raise GraphQL::ExecutionError, user.errors.full_messages.join(", ") unless user.save
 
+    # Disconnect their MCP clients. /mcp already refuses banned users, but
+    # without this an unban would quietly bring old connections back.
+    user.mcp_grants.delete_all
+
     {
       user: user
     }

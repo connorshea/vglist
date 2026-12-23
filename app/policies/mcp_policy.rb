@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Who can use the MCP server (/mcp) and connect clients to it. Admins only
-# for now; widen `use?` to open it up.
+# Who can use the MCP server (/mcp) and connect clients to it: any confirmed
+# account that isn't banned. Tools always act at member level, whatever the
+# user's role.
 class McpPolicy < ApplicationPolicy
   attr_reader :user
 
@@ -10,6 +11,6 @@ class McpPolicy < ApplicationPolicy
   end
 
   def use?
-    user.present? && user.admin? && !user.banned? && user.confirmed?
+    user.present? && !user.banned? && user.confirmed?
   end
 end

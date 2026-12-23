@@ -16,23 +16,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
 import { Download, Mail, Plug, Upload, User } from "@lucide/vue";
-import { useAuthStore } from "@/stores/auth";
 
-const authStore = useAuthStore();
-
-const baseSections = [
+const sections = [
   { name: "settingsProfile", label: "Profile", icon: User },
   { name: "settingsAccount", label: "Account", icon: Mail },
   { name: "settingsImport", label: "Import", icon: Upload },
-  { name: "settingsExport", label: "Export", icon: Download }
+  { name: "settingsExport", label: "Export", icon: Download },
+  { name: "settingsMcp", label: "MCP", icon: Plug }
 ] as const;
-
-// The MCP server is admin-only for now (McpPolicy on the server).
-const sections = computed(() =>
-  authStore.isAdmin ? [...baseSections, { name: "settingsMcp", label: "MCP", icon: Plug } as const] : baseSections
-);
 </script>
 
 <style scoped>
@@ -92,8 +84,7 @@ const sections = computed(() =>
   max-width: 720px;
 }
 
-/* On narrow screens the rail sits above the content as a row of tabs (four,
-   or five with the admin-only MCP tab). */
+/* On narrow screens the rail sits above the content as a row of tabs (five). */
 @media (max-width: 768px) {
   .settings-split {
     gap: 16px;

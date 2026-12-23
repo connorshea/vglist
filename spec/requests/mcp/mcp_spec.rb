@@ -5,8 +5,8 @@ require 'rails_helper'
 RSpec.describe 'MCP server', type: :request do
   include ActiveSupport::Testing::TimeHelpers
 
-  let(:admin) { create(:confirmed_admin) }
-  let(:access_token) { create(:mcp_grant, user: admin).issue_tokens![:access_token] }
+  let(:member) { create(:confirmed_user) }
+  let(:access_token) { create(:mcp_grant, user: member).issue_tokens![:access_token] }
 
   def mcp(method, params = nil, token: access_token)
     headers = {
@@ -45,20 +45,20 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it "doesn't accept the SPA's JWTs" do
-      mcp('tools/list', token: JwtService.encode(admin))
+      mcp('tools/list', token: JwtService.encode(member))
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it 'rejects users who are no longer admins' do
+    it 'rejects users whose email is no longer confirmed' do
       token = access_token
-      admin.update!(role: :member)
+      member.update!(confirmed_at: nil)
       mcp('tools/list', token: token)
       expect(response).to have_http_status(:forbidden)
     end
 
     it 'rejects banned users' do
       token = access_token
-      admin.update!(banned: true)
+      member.update!(banned: true)
       mcp('tools/list', token: token)
       expect(response).to have_http_status(:forbidden)
     end
@@ -105,7 +105,7 @@ RSpec.describe 'MCP server', type: :request do
     it 'finds games and says which are in my library' do
       owned = create(:game, name: 'Hollow Knight')
       create(:game, name: 'Hollow Knight: Silksong')
-      create(:game_purchase, user: admin, game: owned)
+      create(:game_purchase, user: member, game: owned)
 
       games = call_tool('search_games', { query: 'hollow knight' })['structuredContent']['games']
       expect(games.pluck('name')).to include('Hollow Knight', 'Hollow Knight: Silksong')
@@ -131,7 +131,7 @@ RSpec.describe 'MCP server', type: :request do
   describe 'get_game' do
     it 'returns details and my entry, with my review', :aggregate_failures do
       game = create(:game, name: 'Celeste')
-      create(:game_purchase, user: admin, game: game, rating: 95, comments: 'my review')
+      create(:game_purchase, user: member, game: game, rating: 95, comments: 'my review')
 
       result = call_tool('get_game', { game_id: game.id })
       expect(result['structuredContent']).to include('name' => 'Celeste', 'url' => "http://localhost:5173/games/#{game.id}")
@@ -140,7 +140,7 @@ RSpec.describe 'MCP server', type: :request do
 
     it 'returns a null review when mine is blank' do
       game = create(:game)
-      create(:game_purchase, user: admin, game: game, comments: '')
+      create(:game_purchase, user: member, game: game, comments: '')
 
       entry = call_tool('get_game', { game_id: game.id })['structuredContent']['my_library_entry']
       expect(entry).to include('review' => nil, 'has_review' => false)
@@ -149,7 +149,7 @@ RSpec.describe 'MCP server', type: :request do
     it "never returns another user's review of the same game", :aggregate_failures do
       game = create(:game)
       create(:game_purchase, user: create(:user), game: game, comments: 'their review')
-      create(:game_purchase, user: admin, game: game)
+      create(:game_purchase, user: member, game: game)
 
       result = call_tool('get_game', { game_id: game.id })
       expect(result['structuredContent']['my_library_entry']).to include('review' => nil, 'has_review' => false)
@@ -158,7 +158,7 @@ RSpec.describe 'MCP server', type: :request do
 
     it 'returns when my entry was added and last updated' do
       game = create(:game)
-      entry = create(:game_purchase, user: admin, game: game)
+      entry = create(:game_purchase, user: member, game: game)
 
       result = call_tool('get_game', { game_id: game.id })['structuredContent']['my_library_entry']
       expect(result).to include(
@@ -210,7 +210,7 @@ RSpec.describe 'MCP server', type: :request do
     before(:each) { create(:game, name: 'Not in the series') }
 
     it 'lists the games in release order, undated last, and says which are in my library', :aggregate_failures do
-      create(:game_purchase, user: admin, game: sequel)
+      create(:game_purchase, user: member, game: sequel)
 
       result = call_tool('list_series_games', { series_id: series.id })['structuredContent']
       expect(result['series']).to eq('id' => series.id, 'name' => 'Mass Effect')
@@ -238,8 +238,8 @@ RSpec.describe 'MCP server', type: :request do
 
   describe 'get_my_library' do
     it "lists only the current user's library, saying whether each has a review but not its text", :aggregate_failures do
-      reviewed = create(:game_purchase, user: admin, comments: 'my review', completion_status: :completed)
-      unreviewed = create(:game_purchase, user: admin)
+      reviewed = create(:game_purchase, user: member, comments: 'my review', completion_status: :completed)
+      unreviewed = create(:game_purchase, user: member)
       create(:game_purchase, user: create(:user), game: unreviewed.game, comments: 'their review')
 
       result = call_tool('get_my_library')
@@ -253,7 +253,7 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it 'returns when each entry was added and last updated' do
-      entry = travel_to(2.days.ago) { create(:game_purchase, user: admin) }
+      entry = travel_to(2.days.ago) { create(:game_purchase, user: member) }
       entry.update!(rating: 80)
 
       result = call_tool('get_my_library')['structuredContent']['entries'].first
@@ -261,9 +261,9 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it "returns each game's cover, or null when it has none", :aggregate_failures do
-      with_cover = create(:game_purchase, user: admin, game: create(:game_with_cover, name: 'A'))
+      with_cover = create(:game_purchase, user: member, game: create(:game_with_cover, name: 'A'))
       with_cover.game.cover.blob.update!(metadata: { 'width' => 600, 'height' => 900, 'analyzed' => true })
-      create(:game_purchase, user: admin, game: create(:game, name: 'B'))
+      create(:game_purchase, user: member, game: create(:game, name: 'B'))
 
       entries = call_tool('get_my_library')['structuredContent']['entries']
       expect(entries.first['game']['cover']).to include('width' => 600, 'height' => 900)
@@ -272,8 +272,8 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it 'filters and paginates' do
-      create_list(:game_purchase, 3, user: admin, completion_status: :completed)
-      create(:game_purchase, user: admin, completion_status: :dropped)
+      create_list(:game_purchase, 3, user: member, completion_status: :completed)
+      create(:game_purchase, user: member, completion_status: :dropped)
 
       page = call_tool('get_my_library', { completion_statuses: ['completed'], limit: 2 })['structuredContent']
       expect(page).to include('total_count' => 3, 'next_offset' => 2)
@@ -284,10 +284,10 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it 'filters by more than one completion status and paginates across them', :aggregate_failures do
-      paused = create_list(:game_purchase, 2, user: admin, completion_status: :paused)
-      in_progress = create(:game_purchase, user: admin, completion_status: :in_progress)
-      create(:game_purchase, user: admin, completion_status: :completed)
-      create(:game_purchase, user: admin)
+      paused = create_list(:game_purchase, 2, user: member, completion_status: :paused)
+      in_progress = create(:game_purchase, user: member, completion_status: :in_progress)
+      create(:game_purchase, user: member, completion_status: :completed)
+      create(:game_purchase, user: member)
 
       arguments = { completion_statuses: %w[paused in_progress], sort: 'recently_added', limit: 2 }
       first_page = call_tool('get_my_library', arguments)['structuredContent']
@@ -302,7 +302,7 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it 'rejects an empty, repeated, or unknown completion status list', :aggregate_failures do
-      create(:game_purchase, user: admin, completion_status: :paused)
+      create(:game_purchase, user: member, completion_status: :paused)
 
       expect(call_tool('get_my_library', { completion_statuses: [] })['isError']).to be(true)
       expect(call_tool('get_my_library', { completion_statuses: %w[paused paused] })['isError']).to be(true)
@@ -321,8 +321,8 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it 'returns the same text and structured content as get_my_library' do
-      create(:game_purchase, user: admin, rating: 80, completion_status: :completed)
-      create(:game_purchase, user: admin)
+      create(:game_purchase, user: member, rating: 80, completion_status: :completed)
+      create(:game_purchase, user: member)
 
       shown = call_tool('show_my_library', { sort: 'rating', limit: 1 })
       expect(shown.slice('content', 'structuredContent', 'isError')).to eq(
@@ -399,9 +399,9 @@ RSpec.describe 'MCP server', type: :request do
 
     it 'returns the full entries in the order given, marked added or updated', :aggregate_failures do
       platform = create(:platform)
-      added = create(:game_purchase, user: admin, completion_status: :in_progress, platforms: [platform], comments: 'secret review')
-      updated = create(:game_purchase, user: admin, rating: 70, replay_count: 2, start_date: '2026-01-02')
-      create(:game_purchase, user: admin)
+      added = create(:game_purchase, user: member, completion_status: :in_progress, platforms: [platform], comments: 'secret review')
+      updated = create(:game_purchase, user: member, rating: 70, replay_count: 2, start_date: '2026-01-02')
+      create(:game_purchase, user: member)
 
       result = call_tool('show_library_changes', { added_game_ids: [added.game_id], updated_game_ids: [updated.game_id] })
       entries = result['structuredContent']['entries']
@@ -416,7 +416,7 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     it 'counts a game that was both added and updated as added' do
-      entry = create(:game_purchase, user: admin)
+      entry = create(:game_purchase, user: member)
       result = call_tool('show_library_changes', { added_game_ids: [entry.game_id], updated_game_ids: [entry.game_id] })
       expect(result['structuredContent']['entries'].pluck('change')).to eq(['added'])
     end
@@ -451,7 +451,7 @@ RSpec.describe 'MCP server', type: :request do
       result = call_tool('add_game_to_library', { game_id: game.id, rating: 80, platform_ids: [platform.id] })
 
       expect(result['isError']).to be(false)
-      entry = admin.game_purchases.find_by(game: game)
+      entry = member.game_purchases.find_by(game: game)
       expect(entry).to have_attributes(rating: 80, completion_status: nil, hours_played: nil, comments: '')
       expect(entry.platforms).to eq([platform])
     end
@@ -461,11 +461,11 @@ RSpec.describe 'MCP server', type: :request do
       expect(result['isError']).to be(true)
       expect(call_tool('add_game_to_library', { game_id: game.id, review: 'Great game' })['isError']).to be(true)
 
-      expect(admin.game_purchases.count).to eq(0)
+      expect(member.game_purchases.count).to eq(0)
     end
 
     it 'rejects games already in the library, bad IDs, and invalid values' do
-      create(:game_purchase, user: admin, game: game)
+      create(:game_purchase, user: member, game: game)
       expect(call_tool('add_game_to_library', { game_id: game.id })['isError']).to be(true)
 
       other = create(:game)
@@ -478,7 +478,7 @@ RSpec.describe 'MCP server', type: :request do
         expect(call_tool('add_game_to_library', { game_id: game.id, field => nil })['isError']).to be(true)
       end
 
-      expect(admin.game_purchases.count).to eq(0)
+      expect(member.game_purchases.count).to eq(0)
     end
 
     it 'rejects a start date after the completion date' do
@@ -490,7 +490,7 @@ RSpec.describe 'MCP server', type: :request do
   describe 'update_library_entry' do
     let(:platform) { create(:platform) }
     let!(:entry) do
-      create(:game_purchase, user: admin, rating: 70, hours_played: 10, comments: 'keep me', platforms: [platform])
+      create(:game_purchase, user: member, rating: 70, hours_played: 10, comments: 'keep me', platforms: [platform])
     end
 
     it 'moves updated_at forward', :aggregate_failures do
@@ -535,7 +535,7 @@ RSpec.describe 'MCP server', type: :request do
       let!(:entry) do
         create(
           :game_purchase,
-          user: admin,
+          user: member,
           completion_status: :completed,
           rating: 70,
           hours_played: 10,
@@ -654,7 +654,7 @@ RSpec.describe 'MCP server', type: :request do
   end
 
   it 'rejects numbers too big for the database as tool errors', :aggregate_failures do
-    entry = create(:game_purchase, user: admin)
+    entry = create(:game_purchase, user: member)
 
     expect(call_tool('update_library_entry', { game_id: entry.game_id, replay_count: 3_000_000_000 })).to include('isError' => true)
     expect(call_tool('get_my_library', { offset: 10**20 })).to include('isError' => true)
@@ -662,7 +662,7 @@ RSpec.describe 'MCP server', type: :request do
 
   describe 'remove_game_from_library' do
     it 'removes an entry from my library' do
-      entry = create(:game_purchase, user: admin)
+      entry = create(:game_purchase, user: member)
       result = call_tool('remove_game_from_library', { game_id: entry.game_id })
 
       expect(result['isError']).to be(false)
@@ -701,9 +701,9 @@ RSpec.describe 'MCP server', type: :request do
 
     context 'with a connected Steam account' do
       let!(:external_account) do
-        create(:external_account, user: admin, steam_profile_url: 'https://steamcommunity.com/id/secret-steam-name/')
+        create(:external_account, user: member, steam_profile_url: 'https://steamcommunity.com/id/secret-steam-name/')
       end
-      let!(:existing_entry) { create(:game_purchase, user: admin, game: team_fortress, hours_played: 1) }
+      let!(:existing_entry) { create(:game_purchase, user: member, game: team_fortress, hours_played: 1) }
 
       it 'adds new games and updates hours played by default', :aggregate_failures do
         result = call_tool('import_steam_library')
@@ -777,14 +777,12 @@ RSpec.describe 'MCP server', type: :request do
       expect(result['isError']).to be(true)
       expect(result['content'].first['text']).to include("haven't connected a Steam account")
       expect(a_request(:get, /api\.steampowered\.com/)).not_to have_been_made
-      expect(admin.game_purchases.count).to eq(0)
+      expect(member.game_purchases.count).to eq(0)
     end
   end
 
   # Admins and moderators get no extra powers through MCP: every tool works on
-  # the signed-in user's own library, exactly as it would for a member. The
-  # moderator and member cases stub McpPolicy so these keep holding once the
-  # server opens up beyond admins.
+  # the signed-in user's own library, exactly as it would for a member.
   describe 'acting only as a member' do
     shared_examples 'a member-level MCP user' do
       let(:access_token) { create(:mcp_grant, user: user).issue_tokens![:access_token] }
@@ -841,7 +839,7 @@ RSpec.describe 'MCP server', type: :request do
     end
 
     context 'when signed in as an admin' do
-      let(:user) { admin }
+      let(:user) { create(:confirmed_admin) }
 
       it_behaves_like 'a member-level MCP user'
     end
@@ -849,15 +847,11 @@ RSpec.describe 'MCP server', type: :request do
     context 'when signed in as a moderator' do
       let(:user) { create(:confirmed_moderator) }
 
-      before(:each) { allow(McpPolicy).to receive(:new).and_return(instance_double(McpPolicy, use?: true)) }
-
       it_behaves_like 'a member-level MCP user'
     end
 
     context 'when signed in as a member' do
       let(:user) { create(:confirmed_user) }
-
-      before(:each) { allow(McpPolicy).to receive(:new).and_return(instance_double(McpPolicy, use?: true)) }
 
       it_behaves_like 'a member-level MCP user'
     end

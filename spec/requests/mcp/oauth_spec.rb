@@ -5,13 +5,13 @@ require 'rails_helper'
 RSpec.describe 'MCP OAuth', type: :request do
   include ActiveSupport::Testing::TimeHelpers
 
-  let(:admin) { create(:confirmed_admin) }
+  let(:member) { create(:confirmed_user) }
   let(:client_id) { 'https://claude.ai/oauth/mcp-oauth-client-metadata' }
   let(:redirect_uri) { 'https://claude.ai/api/mcp/auth_callback' }
   let(:verifier) { SecureRandom.urlsafe_base64(48) }
   let(:challenge) { Base64.urlsafe_encode64(OpenSSL::Digest::SHA256.digest(verifier), padding: false) }
 
-  def create_code(user: admin)
+  def create_code(user: member)
     _grant, code = McpGrant.create_with_code!(
       user: user, client_id: client_id, redirect_uri: redirect_uri, code_challenge: challenge, scope: 'library'
     )
@@ -105,7 +105,7 @@ RSpec.describe 'MCP OAuth', type: :request do
     end
 
     it "doesn't issue tokens to users who can't use MCP" do
-      exchange(create_code(user: create(:confirmed_user)))
+      exchange(create_code(user: create(:user)))
 
       expect(response.parsed_body['error']).to eq('invalid_grant')
       expect(McpGrant.count).to eq(0)
@@ -132,9 +132,9 @@ RSpec.describe 'MCP OAuth', type: :request do
       expect(response.parsed_body['error']).to eq('invalid_grant')
     end
 
-    it 'stops refreshing once the user is no longer an admin' do
+    it 'stops refreshing once the user is banned' do
       exchange(create_code)
-      admin.update!(role: :member)
+      member.update!(banned: true)
 
       post '/oauth/token', params: { grant_type: 'refresh_token', refresh_token: response.parsed_body['refresh_token'], client_id: client_id }
       expect(response.parsed_body['error']).to eq('invalid_grant')

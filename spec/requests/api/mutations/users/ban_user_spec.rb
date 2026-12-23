@@ -44,6 +44,14 @@ RSpec.describe "BanUser Mutation API", type: :request do
           }
         )
       end
+
+      it "disconnects the user's MCP clients" do
+        create(:mcp_grant, :connected, user: user2)
+
+        expect do
+          api_request(query_string, variables: { id: user2.id }, token: access_token)
+        end.to change(user2.mcp_grants, :count).from(1).to(0)
+      end
     end
 
     context 'when the current user is a normal member' do
