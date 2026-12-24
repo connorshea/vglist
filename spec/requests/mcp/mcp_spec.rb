@@ -126,6 +126,36 @@ RSpec.describe 'MCP server', type: :request do
       expect(call_tool('search_games', { query: 'hollow knight', platform_id: switch.id, release_year: 2025 })['structuredContent']['games']).to eq([])
       expect(call_tool('search_games', { query: 'hollow knight', platform_id: 0 })['isError']).to be(true)
     end
+
+    it 'finds a game by its Steam app ID' do
+      game = create(:game, name: 'Hollow Knight')
+      create(:steam_app_id, game: game, app_id: 367_520)
+      create(:game, name: 'Hollow Knight: Silksong')
+      create(:game_purchase, user: member, game: game)
+
+      games = call_tool('search_games', { steam_app_id: 367_520 })['structuredContent']['games']
+      expect(games.pluck('id')).to eq([game.id])
+      expect(games.first['in_my_library']).to be(true)
+
+      expect(call_tool('search_games', { steam_app_id: 1 })['structuredContent']['games']).to eq([])
+    end
+
+    it 'finds a game by its Wikidata ID, with or without the Q', :aggregate_failures do
+      game = create(:game, name: 'Hollow Knight', wikidata_id: 19_597_079)
+      create(:game, name: 'Hollow Knight: Silksong')
+
+      expect(call_tool('search_games', { wikidata_id: 'Q19597079' })['structuredContent']['games'].pluck('id')).to eq([game.id])
+      expect(call_tool('search_games', { wikidata_id: '19597079' })['structuredContent']['games'].pluck('id')).to eq([game.id])
+      expect(call_tool('search_games', { wikidata_id: 'Q1' })['structuredContent']['games']).to eq([])
+      expect(call_tool('search_games', { wikidata_id: 'Hollow Knight' })['isError']).to be(true)
+    end
+
+    it 'requires exactly one of a name, Steam app ID, or Wikidata ID' do
+      create(:game, name: 'Hollow Knight', wikidata_id: 19_597_079)
+
+      expect(call_tool('search_games', {})['isError']).to be(true)
+      expect(call_tool('search_games', { query: 'hollow knight', wikidata_id: 'Q19597079' })['isError']).to be(true)
+    end
   end
 
   describe 'get_game' do
