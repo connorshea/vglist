@@ -140,3 +140,31 @@ describe("useConnectionList", () => {
     expect(list.loadingMore.value).toBeFalsy();
   });
 });
+
+describe("useConnectionList variables", () => {
+  it("sends the current variables with every page, and fromStart goes back to one page", async () => {
+    let search = "a";
+    let list!: ReturnType<typeof useConnectionList<ItemsQuery, Item>>;
+    mount(
+      defineComponent({
+        setup() {
+          list = useConnectionList<ItemsQuery, Item>(QUERY, {
+            select: (data) => data.items,
+            pageSize: 2,
+            variables: () => ({ search })
+          });
+          return () => h("div");
+        }
+      })
+    );
+    await flushPromises();
+    await list.loadMore();
+    expect(mockRequest).toHaveBeenLastCalledWith(QUERY, { search: "a", first: 2, after: "2" });
+    expect(ids(list)).toEqual([1, 2, 3, 4]);
+
+    search = "b";
+    await list.reload({ fromStart: true });
+    expect(mockRequest).toHaveBeenLastCalledWith(QUERY, { search: "b", first: 2, after: null });
+    expect(ids(list)).toEqual([1, 2]);
+  });
+});

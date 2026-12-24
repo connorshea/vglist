@@ -16,6 +16,8 @@ interface UseConnectionListOptions<TData, TNode> {
   // Picks the connection out of the query's result.
   select: (data: TData) => ConnectionPage<TNode> | null | undefined;
   pageSize?: number;
+  // Extra query variables, read on every request, e.g. a search filter.
+  variables?: () => Record<string, unknown>;
 }
 
 /**
@@ -44,13 +46,15 @@ export function useConnectionList<TData, TNode>(query: DocumentNode, options: Us
   let generation = 0;
 
   async function fetchPage(first: number, after: string | null): Promise<ConnectionPage<TNode>> {
-    const data = await gqlClient.request<TData>(query, { first, after });
+    const data = await gqlClient.request<TData>(query, { ...options.variables?.(), first, after });
     return options.select(data) ?? { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
   }
 
-  async function reload() {
+  // Pass `fromStart` when the variables changed, so the list goes back to
+  // one page instead of refetching as many rows as the old list had.
+  async function reload({ fromStart = false }: { fromStart?: boolean } = {}) {
     const requestGeneration = ++generation;
-    const target = Math.max(nodes.value.length, pageSize);
+    const target = fromStart ? pageSize : Math.max(nodes.value.length, pageSize);
     loading.value = true;
     error.value = null;
     loadingMore.value = false;

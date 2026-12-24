@@ -65,6 +65,53 @@ RSpec.describe "Grouped Unmatched Games API", type: :request do
 
         expect((first_page[:nodes] + second_page[:nodes]).pluck(:externalServiceId)).to eq(['1', '2', '3'])
       end
+
+      describe "searching" do
+        let(:search_query) do
+          <<-GRAPHQL
+            query($search: String) {
+              groupedUnmatchedGames(search: $search) {
+                nodes { externalServiceId name }
+              }
+            }
+          GRAPHQL
+        end
+
+        def search_ids(search)
+          api_request(search_query, token: access_token, variables: { search: search })
+            .graphql_dig(:grouped_unmatched_games, :nodes)
+            .pluck(:externalServiceId)
+        end
+
+        before(:each) do
+          create(:unmatched_game, name: 'Portal Playtest', external_service_id: '400')
+          create(:unmatched_game, name: 'Portal 2 BETA', external_service_id: '620')
+          create(:unmatched_game, name: 'Half-Life', external_service_id: '70')
+        end
+
+        it "matches part of the name, case-insensitively" do
+          expect(search_ids('beta')).to eq(['620'])
+          expect(search_ids('Portal')).to contain_exactly('400', '620')
+        end
+
+        it "matches an exact external service ID" do
+          expect(search_ids('70')).to eq(['70'])
+        end
+
+        it "treats LIKE wildcards literally" do
+          expect(search_ids('%')).to eq([])
+          expect(search_ids('_')).to eq([])
+        end
+
+        it "matches names that only some of the grouped entries have" do
+          create(:unmatched_game, name: 'Half-Life Playtest', external_service_id: '70')
+          expect(search_ids('playtest')).to contain_exactly('400', '70')
+        end
+
+        it "returns everything for a blank search" do
+          expect(search_ids('  ')).to contain_exactly('400', '620', '70')
+        end
+      end
     end
   end
 end

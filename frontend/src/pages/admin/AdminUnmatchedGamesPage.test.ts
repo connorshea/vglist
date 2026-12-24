@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import AdminUnmatchedGamesPage from "./AdminUnmatchedGamesPage.vue";
 import { ADD_TO_STEAM_BLOCKLIST } from "@/graphql/mutations/admin";
 import { GET_UNMATCHED_GAMES } from "@/graphql/queries/admin";
+import { SEARCH_DEBOUNCE_MS } from "@/composables/useDebouncedSearch";
 
 // ── Hoisted mocks ─────────────────────────────────────────────────
 
@@ -122,5 +123,65 @@ describe("AdminUnmatchedGamesPage pagination", () => {
 
   it("hides Load more when everything fits on one page", async () => {
     expect(loadMoreButton(await mountPage())).toBeUndefined();
+  });
+});
+
+describe("AdminUnmatchedGamesPage search", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("refetches from the first page with the search once typing pauses", async () => {
+    vi.useFakeTimers();
+    const wrapper = await mountPage();
+    mockRequest.mockClear();
+
+    await wrapper.find("input[type='search']").setValue("  Playtest ");
+    expect(mockRequest).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(mockRequest).toHaveBeenCalledWith(GET_UNMATCHED_GAMES, { search: "Playtest", first: 50, after: null });
+  });
+
+  it("keeps the search when the list reloads after blocklisting", async () => {
+    vi.useFakeTimers();
+    const wrapper = await mountPage();
+    await wrapper.find("input[type='search']").setValue("OST");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    await blocklistButton(wrapper)?.trigger("click");
+    await wrapper.find('[role="dialog"] .cd-btn-primary').trigger("click");
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenLastCalledWith(GET_UNMATCHED_GAMES, { search: "OST", first: 50, after: null });
+  });
+
+  it("says when nothing matches the search", async () => {
+    vi.useFakeTimers();
+    const wrapper = await mountPage();
+    mockRequest.mockImplementation(() => Promise.resolve(unmatchedPage([])));
+
+    await wrapper.find("input[type='search']").setValue("Beta");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("No unmatched games match “Beta”.");
+  });
+});
+
+describe("AdminUnmatchedGamesPage Wikidata buttons", () => {
+  it("renders Search and Create as button-styled links to Wikidata", async () => {
+    const wrapper = await mountPage();
+    const search = wrapper.find('a[aria-label="Search Wikidata for Half-Life OST"]');
+    const create = wrapper.find('a[aria-label="Create a Wikidata item for Half-Life OST"]');
+
+    expect(search.classes()).toContain("button");
+    expect(search.attributes("href")).toBe("https://www.wikidata.org/w/index.php?search=Half-Life%20OST");
+    expect(create.classes()).toContain("button");
+    expect(create.attributes("href")).toContain("Special:NewItem&label=Half-Life%20OST");
   });
 });
