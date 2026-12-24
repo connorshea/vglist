@@ -27,7 +27,10 @@ namespace :import do
       "import:update:developers",
       "import:update:publishers",
       "import:update:platforms",
-      "import:wikidata:games:release_dates"
+      "import:wikidata:games:release_dates",
+      # Last, so any Steam app IDs the imports above added clear their games
+      # out of the Unmatched Games list.
+      "vglist:unmatched_games:clean"
     ]
 
     # Run each subtask in its own process instead of Rake::Task#invoke. Every
