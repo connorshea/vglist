@@ -61,14 +61,19 @@
           </tbody>
         </table>
       </div>
-      <AdminLoadMore
+      <PaginationNav
+        v-if="sbEntries.length && (sbPage > 1 || sbHasNextPage)"
+        :current-page="sbPage"
         :has-next-page="sbHasNextPage"
-        :loading="sbLoadingMore"
-        :error="sbLoadMoreError"
-        noun="entries"
-        @load-more="sbLoadMore"
+        :loading="sbLoading"
+        @prev="sbGoToPage(sbPage - 1)"
+        @next="sbGoToPage(sbPage + 1)"
       />
-      <p v-if="sbEntries.length === 0" class="has-text-centered has-text-grey py-4">
+      <p v-if="sbEntries.length === 0 && sbPage > 1" class="has-text-centered has-text-grey py-4">
+        There&rsquo;s nothing on page {{ sbPage }}.
+        <button type="button" class="button is-ghost p-0" @click="sbGoToPage(1)">Go to the first page</button>
+      </p>
+      <p v-else-if="sbEntries.length === 0" class="has-text-centered has-text-grey py-4">
         No entries in the Steam blocklist.
       </p>
     </template>
@@ -78,8 +83,8 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import AdminLoadMore from "@/components/admin/AdminLoadMore.vue";
-import { useConnectionList } from "@/composables/useConnectionList";
+import PaginationNav from "@/components/PaginationNav.vue";
+import { useUrlPagedConnection } from "@/composables/useUrlPagedConnection";
 import { useSnackbar } from "@/composables/useSnackbar";
 import { gqlClient } from "@/graphql/client";
 import { GET_STEAM_BLOCKLIST } from "@/graphql/queries/admin";
@@ -96,12 +101,11 @@ const {
   loaded: sbLoaded,
   loading: sbLoading,
   error: sbError,
+  page: sbPage,
   hasNextPage: sbHasNextPage,
-  loadMore: sbLoadMore,
-  loadingMore: sbLoadingMore,
-  loadMoreError: sbLoadMoreError,
-  reload: sbRefetch
-} = useConnectionList(GET_STEAM_BLOCKLIST, {
+  goToPage: sbGoToPage,
+  refetch: sbRefetch
+} = useUrlPagedConnection(GET_STEAM_BLOCKLIST, {
   select: (data: GetSteamBlocklistQuery) => data.steamBlocklist
 });
 
@@ -135,11 +139,16 @@ async function addSteamBlocklistEntry() {
     showSnackbar("Added to Steam blocklist.");
     newSteamName.value = "";
     newSteamAppId.value = undefined;
-    // Drop any prefill params so a reload doesn't refill the form.
-    if (route.query.name !== undefined || route.query.steamAppId !== undefined) {
-      router.replace({ query: {} });
+    // The new entry is first in the list, so show page 1. Dropping the
+    // prefill params too keeps a reload from refilling the form.
+    const onFirstPage = sbPage.value === 1;
+    if (Object.keys(route.query).length > 0) {
+      await router.replace({ query: {} });
     }
-    sbRefetch();
+    // Moving from another page to page 1 loads it already.
+    if (onFirstPage) {
+      void sbRefetch();
+    }
   } catch (err) {
     showSnackbar(extractGqlError(err), "error");
   }
@@ -149,7 +158,7 @@ async function removeFromSteamBlocklist(id: string) {
   try {
     await gqlClient.request(REMOVE_FROM_STEAM_BLOCKLIST, { steamBlocklistEntryId: id });
     showSnackbar("Removed from Steam blocklist.");
-    sbRefetch();
+    void sbRefetch();
   } catch (err) {
     showSnackbar(extractGqlError(err), "error");
   }
