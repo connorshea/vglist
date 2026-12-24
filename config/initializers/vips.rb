@@ -28,3 +28,8 @@ end
 Vips.block('VipsForeignLoad', true)
 Vips.block('VipsForeignLoadJpeg', false)
 Vips.block('VipsForeignLoadPng', false)
+# WebP files, and only files (not buffers or streams), so cover imports can
+# convert WebP downloads to PNG or JPEG (see WebpImageConverter). Covers and
+# avatars still can't be WebP: their content type validations reject it
+# before libvips ever sees the file.
+Vips.block('VipsForeignLoadWebpFile', false)
