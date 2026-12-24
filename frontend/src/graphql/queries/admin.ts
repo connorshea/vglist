@@ -79,8 +79,8 @@ export const GET_WIKIDATA_BLOCKLIST = gql`
 `;
 
 export const GET_UNMATCHED_GAMES = gql`
-  query GetUnmatchedGames($first: Int, $after: String) {
-    groupedUnmatchedGames(first: $first, after: $after) {
+  query GetUnmatchedGames($first: Int, $after: String, $search: String) {
+    groupedUnmatchedGames(first: $first, after: $after, search: $search) {
       nodes {
         externalServiceName
         externalServiceId

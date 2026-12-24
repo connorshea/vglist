@@ -3,6 +3,23 @@
     <div v-if="!ugLoaded && ugLoading" class="has-text-centered py-6">Loading...</div>
     <div v-if="ugError" class="notification is-danger">{{ ugError }}</div>
 
+    <div class="field unmatched-search">
+      <label class="label" for="unmatched-search">Search unmatched games</label>
+      <div class="control has-icons-left" :class="{ 'is-loading': ugLoaded && ugLoading }">
+        <input
+          id="unmatched-search"
+          v-model="search"
+          class="input"
+          type="search"
+          placeholder="Name or Steam app ID, e.g. Playtest"
+          autocomplete="off"
+        />
+        <span class="icon is-left">
+          <SearchIcon :size="16" aria-hidden="true" />
+        </span>
+      </div>
+    </div>
+
     <template v-if="ugLoaded">
       <div class="table-container">
         <table class="table is-fullwidth is-striped is-narrow">
@@ -78,7 +95,9 @@
         noun="games"
         @load-more="ugLoadMore"
       />
-      <p v-if="ugGames.length === 0" class="has-text-centered has-text-grey py-4">No unmatched games.</p>
+      <p v-if="ugGames.length === 0" class="has-text-centered has-text-grey py-4">
+        {{ activeSearch ? `No unmatched games match “${activeSearch}”.` : "No unmatched games." }}
+      </p>
     </template>
 
     <ConfirmDialog
@@ -103,11 +122,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { Ban } from "@lucide/vue";
+import { onScopeDispose, ref, watch } from "vue";
+import { Ban, Search as SearchIcon } from "@lucide/vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import AdminLoadMore from "@/components/admin/AdminLoadMore.vue";
 import { useConnectionList } from "@/composables/useConnectionList";
+import { SEARCH_DEBOUNCE_MS } from "@/composables/useDebouncedSearch";
 import { useSnackbar } from "@/composables/useSnackbar";
 import { gqlClient } from "@/graphql/client";
 import { GET_UNMATCHED_GAMES } from "@/graphql/queries/admin";
@@ -116,6 +136,10 @@ import { extractGqlError } from "@/utils/graphql-errors";
 import type { GetUnmatchedGamesQuery } from "@/types/graphql";
 
 const { show: showSnackbar } = useSnackbar();
+
+// The box updates as you type; the list refetches once typing pauses.
+const search = ref("");
+const activeSearch = ref("");
 
 const {
   nodes: ugGames,
@@ -128,8 +152,23 @@ const {
   loadMoreError: ugLoadMoreError,
   reload: ugRefetch
 } = useConnectionList(GET_UNMATCHED_GAMES, {
-  select: (data: GetUnmatchedGamesQuery) => data.groupedUnmatchedGames
+  select: (data: GetUnmatchedGamesQuery) => data.groupedUnmatchedGames,
+  variables: () => (activeSearch.value ? { search: activeSearch.value } : {})
 });
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+watch(search, (value) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const q = value.trim();
+    if (q === activeSearch.value) {
+      return;
+    }
+    activeSearch.value = q;
+    void ugRefetch({ fromStart: true });
+  }, SEARCH_DEBOUNCE_MS);
+});
+onScopeDispose(() => clearTimeout(searchTimer));
 
 // One-click blocklisting. The mutation also clears every unmatched entry for
 // that Steam app, so refetching drops the row.
@@ -169,6 +208,10 @@ async function removeUnmatchedGame(externalServiceId: string, externalServiceNam
 </script>
 
 <style scoped>
+.unmatched-search {
+  max-width: 28rem;
+}
+
 .unmatched-actions {
   display: flex;
   flex-wrap: wrap;

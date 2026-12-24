@@ -852,6 +852,7 @@ export interface GetWikidataBlocklistQuery {
 export type GetUnmatchedGamesQueryVariables = Exact<{
   first?: number | null | undefined;
   after?: string | null | undefined;
+  search?: string | null | undefined;
 }>;
 
 export interface GetUnmatchedGamesQuery {
