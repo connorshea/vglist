@@ -172,3 +172,16 @@ describe("AdminUnmatchedGamesPage search", () => {
     expect(wrapper.text()).toContain("No unmatched games match “Beta”.");
   });
 });
+
+describe("AdminUnmatchedGamesPage Wikidata buttons", () => {
+  it("renders Search and Create as button-styled links to Wikidata", async () => {
+    const wrapper = await mountPage();
+    const search = wrapper.find('a[aria-label="Search Wikidata for Half-Life OST"]');
+    const create = wrapper.find('a[aria-label="Create a Wikidata item for Half-Life OST"]');
+
+    expect(search.classes()).toContain("button");
+    expect(search.attributes("href")).toBe("https://www.wikidata.org/w/index.php?search=Half-Life%20OST");
+    expect(create.classes()).toContain("button");
+    expect(create.attributes("href")).toContain("Special:NewItem&label=Half-Life%20OST");
+  });
+});

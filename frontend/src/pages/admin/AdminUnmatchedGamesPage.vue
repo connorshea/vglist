@@ -50,21 +50,26 @@
               </td>
               <td>{{ game.name }}</td>
               <td>
-                <a
-                  :href="`https://www.wikidata.org/w/index.php?search=${encodeURIComponent(game.name)}`"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="mr-2"
-                >
-                  Search
-                </a>
-                <a
-                  :href="`https://www.wikidata.org/w/index.php?title=Special:NewItem&label=${encodeURIComponent(game.name)}&description=video+game`"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Create
-                </a>
+                <div class="unmatched-actions">
+                  <a
+                    :href="`https://www.wikidata.org/w/index.php?search=${encodeURIComponent(game.name)}`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="button is-small is-link is-outlined"
+                    :aria-label="`Search Wikidata for ${game.name}`"
+                  >
+                    Search
+                  </a>
+                  <a
+                    :href="`https://www.wikidata.org/w/index.php?title=Special:NewItem&label=${encodeURIComponent(game.name)}&description=video+game`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="button is-small is-link is-outlined"
+                    :aria-label="`Create a Wikidata item for ${game.name}`"
+                  >
+                    Create
+                  </a>
+                </div>
               </td>
               <td>
                 <div class="unmatched-actions">
