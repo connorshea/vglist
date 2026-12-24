@@ -40,14 +40,19 @@
           </tbody>
         </table>
       </div>
-      <AdminLoadMore
+      <PaginationNav
+        v-if="wbEntries.length && (wbPage > 1 || wbHasNextPage)"
+        :current-page="wbPage"
         :has-next-page="wbHasNextPage"
-        :loading="wbLoadingMore"
-        :error="wbLoadMoreError"
-        noun="entries"
-        @load-more="wbLoadMore"
+        :loading="wbLoading"
+        @prev="wbGoToPage(wbPage - 1)"
+        @next="wbGoToPage(wbPage + 1)"
       />
-      <p v-if="wbEntries.length === 0" class="has-text-centered has-text-grey py-4">
+      <p v-if="wbEntries.length === 0 && wbPage > 1" class="has-text-centered has-text-grey py-4">
+        There&rsquo;s nothing on page {{ wbPage }}.
+        <button type="button" class="button is-ghost p-0" @click="wbGoToPage(1)">Go to the first page</button>
+      </p>
+      <p v-else-if="wbEntries.length === 0" class="has-text-centered has-text-grey py-4">
         No entries in the Wikidata blocklist.
       </p>
     </template>
@@ -55,8 +60,8 @@
 </template>
 
 <script setup lang="ts">
-import AdminLoadMore from "@/components/admin/AdminLoadMore.vue";
-import { useConnectionList } from "@/composables/useConnectionList";
+import PaginationNav from "@/components/PaginationNav.vue";
+import { useUrlPagedConnection } from "@/composables/useUrlPagedConnection";
 import { useSnackbar } from "@/composables/useSnackbar";
 import { gqlClient } from "@/graphql/client";
 import { GET_WIKIDATA_BLOCKLIST } from "@/graphql/queries/admin";
@@ -71,12 +76,11 @@ const {
   loaded: wbLoaded,
   loading: wbLoading,
   error: wbError,
+  page: wbPage,
   hasNextPage: wbHasNextPage,
-  loadMore: wbLoadMore,
-  loadingMore: wbLoadingMore,
-  loadMoreError: wbLoadMoreError,
-  reload: wbRefetch
-} = useConnectionList(GET_WIKIDATA_BLOCKLIST, {
+  goToPage: wbGoToPage,
+  refetch: wbRefetch
+} = useUrlPagedConnection(GET_WIKIDATA_BLOCKLIST, {
   select: (data: GetWikidataBlocklistQuery) => data.wikidataBlocklist
 });
 
@@ -84,7 +88,7 @@ async function removeFromWikidataBlocklist(id: string) {
   try {
     await gqlClient.request(REMOVE_FROM_WIKIDATA_BLOCKLIST, { wikidataBlocklistEntryId: id });
     showSnackbar("Removed from Wikidata blocklist.");
-    wbRefetch();
+    void wbRefetch();
   } catch (err) {
     showSnackbar(extractGqlError(err), "error");
   }
