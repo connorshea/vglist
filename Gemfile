@@ -69,7 +69,7 @@ gem 'sentry-rails', '~> 7.3.0'
 gem 'vernier', '~> 1.13', require: false
 
 # GraphQL API https://github.com/rmosolgo/graphql-ruby
-gem 'graphql', '~> 2.6.16'
+gem 'graphql', '~> 2.6.17'
 
 # Rack::Cors for handling CORS in API requests.
 gem "rack-cors", "~> 3.0"
