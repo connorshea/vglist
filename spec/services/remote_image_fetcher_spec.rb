@@ -30,6 +30,7 @@ RSpec.describe RemoteImageFetcher, type: :service do
 
       expect(image.io.read).to eq(png)
       expect(image.filename).to eq('half-life.png')
+      expect(image.extension).to eq('png')
     end
 
     it 'ignores the query string when deriving the filename' do
