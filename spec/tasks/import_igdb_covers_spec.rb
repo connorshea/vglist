@@ -51,6 +51,21 @@ RSpec.describe 'import:igdb:covers', type: :task do
     end
   end
 
+  it 'converts a WebP cover to a JPEG before attaching it' do
+    game = create(:game, igdb_id: 'game-0')
+    stub_igdb([game.igdb_id])
+    webp = (Vips::Image.black(40, 60, bands: 3) + 100).cast(:uchar).webpsave_buffer
+    stub_request(:get, %r{images\.igdb\.com/igdb/image/upload/t_original/})
+      .to_return(status: 200, body: webp, headers: { 'Content-Type' => 'image/webp' })
+
+    run_task
+
+    cover = game.reload.cover
+    expect(cover).to be_attached
+    expect(cover.blob).to have_attributes(content_type: 'image/jpeg', filename: ActiveStorage::Filename.new("#{game.id}_from_igdb.jpg"))
+    expect(cover.blob.variant_records.count).to eq(Game::COVER_SIZES.size)
+  end
+
   it 'falls back to the 1080p cover when the original is too big to attach' do
     game = create(:game, igdb_id: 'game-0')
     stub_igdb([game.igdb_id])

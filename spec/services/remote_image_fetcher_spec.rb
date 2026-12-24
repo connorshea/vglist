@@ -199,6 +199,58 @@ RSpec.describe RemoteImageFetcher, type: :service do
           .to raise_error(described_class::Error, /Location/)
       end
     end
+
+    context 'with a WebP image' do
+      def webp(alpha: false)
+        image = Vips::Image.black(4, 6, bands: 3) + [200, 40, 40]
+        image = image.bandjoin(128) if alpha
+        image.cast(:uchar).webpsave_buffer
+      end
+
+      it 'converts an opaque one to a JPEG, even at a .jpg URL' do
+        stub_request(:get, 'https://images.example.com/covers/co2lc8.jpg')
+          .to_return(status: 200, body: webp, headers: { 'Content-Type' => 'image/webp' })
+
+        image = described_class.fetch('https://images.example.com/covers/co2lc8.jpg')
+
+        expect(Marcel::MimeType.for(image.io)).to eq('image/jpeg')
+        expect(image).to have_attributes(extension: 'jpg', filename: 'co2lc8.jpg')
+        expect(Vips::Image.new_from_file(image.io.path)).to have_attributes(width: 4, height: 6)
+      end
+
+      it 'converts one with transparency to a PNG' do
+        stub_request(:get, 'https://images.example.com/covers/cover.webp')
+          .to_return(status: 200, body: webp(alpha: true), headers: { 'Content-Type' => 'image/webp' })
+
+        image = described_class.fetch('https://images.example.com/covers/cover.webp')
+
+        expect(Marcel::MimeType.for(image.io)).to eq('image/png')
+        expect(image).to have_attributes(extension: 'png', filename: 'cover.png')
+        expect(Vips::Image.new_from_file(image.io.path).has_alpha?).to be true
+      end
+
+      it 'deletes the downloaded WebP file' do
+        stub_request(:get, 'https://images.example.com/covers/cover.webp')
+          .to_return(status: 200, body: webp, headers: { 'Content-Type' => 'image/webp' })
+        downloaded = nil
+        allow(WebpImageConverter).to receive(:convert).and_wrap_original do |original, path|
+          downloaded = path
+          original.call(path)
+        end
+
+        described_class.fetch('https://images.example.com/covers/cover.webp')
+
+        expect(File.exist?(downloaded)).to be false
+      end
+
+      it 'raises a fetch error for a broken one' do
+        stub_request(:get, 'https://images.example.com/covers/cover.webp')
+          .to_return(status: 200, body: "RIFF\x10\x00\x00\x00WEBPgarbage", headers: { 'Content-Type' => 'image/webp' })
+
+        expect { described_class.fetch('https://images.example.com/covers/cover.webp') }
+          .to raise_error(described_class::Error, /Could not convert WebP image/)
+      end
+    end
   end
 
   describe '#close' do

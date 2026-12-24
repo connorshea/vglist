@@ -91,9 +91,12 @@ class RemoteImageFetcher
   class Image
     attr_reader :io, :uri
 
-    def initialize(io:, uri:)
+    # `extension` overrides the one in the URL, for a file that was converted
+    # to another format after it was downloaded.
+    def initialize(io:, uri:, extension: nil)
       @io = io
       @uri = uri
+      @extension = extension
     end
 
     # Close and delete the tempfile behind `io`. Safe to call more than once,
@@ -106,14 +109,34 @@ class RemoteImageFetcher
     # The last path segment of the URL, e.g. "cover.jpg". Falls back to
     # "cover" for URLs that don't end in a filename.
     def filename
-      name = File.basename(uri.path.to_s)
-      name.presence || 'cover'
+      name = File.basename(uri.path.to_s).presence || 'cover'
+      return name if @extension.nil?
+
+      "#{File.basename(name, '.*')}.#{@extension}"
     end
 
     # The file extension without the leading dot, e.g. "jpg". Empty when the
     # URL has none.
     def extension
-      File.extname(uri.path.to_s).delete_prefix('.')
+      @extension || File.extname(uri.path.to_s).delete_prefix('.')
+    end
+
+    # Covers can only be PNG or JPEG, so a WebP download is converted to one
+    # of those. Returns self for any other image.
+    #
+    # @return [RemoteImageFetcher::Image]
+    # @raise [RemoteImageFetcher::Error] if the WebP image can't be converted.
+    def converted_from_webp
+      return self unless WebpImageConverter.webp?(io)
+
+      converted_io, converted_extension = begin
+        WebpImageConverter.convert(io.path)
+      rescue WebpImageConverter::Error => e
+        raise Error, e.message
+      ensure
+        close
+      end
+      Image.new(io: converted_io, uri: uri, extension: converted_extension)
     end
   end
 
@@ -153,7 +176,7 @@ class RemoteImageFetcher
         end
       end
 
-      return image if image
+      return image.converted_from_webp if image
       raise Error, "Redirected without a Location header." if location.nil?
 
       target = validated_target(location, relative_to: target.uri)
