@@ -421,7 +421,7 @@ RSpec.describe 'MCP server', type: :request do
     it 'is the only tool linked to the library view', :aggregate_failures do
       tools = mcp('tools/list')['result']['tools'].index_by { |tool| tool['name'] }
       expect(tools['show_my_library']['_meta']).to eq('ui' => { 'resourceUri' => 'ui://vglist/library' }, 'ui/resourceUri' => 'ui://vglist/library')
-      expect(tools['show_my_library']['inputSchema']).to eq(tools['get_my_library']['inputSchema'])
+      expect(tools['show_my_library']['inputSchema']).to eq(tools['get_my_library']['inputSchema'].merge('properties' => tools['get_my_library']['inputSchema']['properties'].except('cover_size')))
       expect(tools.except('show_my_library', 'show_library_changes', 'import_steam_library').values.pluck('_meta').compact).to eq([])
     end
 
@@ -433,6 +433,10 @@ RSpec.describe 'MCP server', type: :request do
       expect(shown.slice('content', 'structuredContent', 'isError')).to eq(
         call_tool('get_my_library', { sort: 'rating', limit: 1 }).slice('content', 'structuredContent', 'isError')
       )
+    end
+
+    it 'does not take cover_size, since the view shows small covers' do
+      expect(call_tool('show_my_library', { cover_size: 'large' })['isError']).to be(true)
     end
   end
 
