@@ -184,15 +184,20 @@ class SteamImportService
   # or raises AlreadyRunningError when another import holds it. The lock is
   # released as soon as the block finishes, and Postgres drops it if the
   # connection dies.
+  #
+  # The lock queries bypass the query cache: Rails caches SELECTs for the
+  # whole request (or test), so a second import on the same connection with
+  # no writes in between would get the first unlock's cached result and
+  # never actually release the lock.
   def with_import_lock
     ActiveRecord::Base.connection_pool.with_connection do |connection|
       lock_args = "#{LOCK_KEY}, #{Integer(user.id)}"
-      raise AlreadyRunningError unless connection.select_value("SELECT pg_try_advisory_lock(#{lock_args})")
+      raise AlreadyRunningError unless connection.uncached { connection.select_value("SELECT pg_try_advisory_lock(#{lock_args})") }
 
       begin
         yield
       ensure
-        connection.select_value("SELECT pg_advisory_unlock(#{lock_args})")
+        connection.uncached { connection.select_value("SELECT pg_advisory_unlock(#{lock_args})") }
       end
     end
   end

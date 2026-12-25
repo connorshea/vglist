@@ -208,6 +208,17 @@ RSpec.describe SteamImportService, type: :service do
       expect { SteamImportService.new(user: user).call }.to raise_error(SteamImportService::Error, 'Steam API Request failed.')
       expect(ActiveRecord::Base.connection.select_value("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")).to eq(0)
     end
+
+    it "releases the lock after a second import on the same connection with nothing to change" do
+      create(:steam_app_id, app_id: 10, game: create(:game))
+
+      2.times { SteamImportService.new(user: user).call }
+
+      count = ActiveRecord::Base.connection.uncached do
+        ActiveRecord::Base.connection.select_value("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
+      end
+      expect(count).to eq(0)
+    end
   end
 
   describe "when the Steam API times out" do
