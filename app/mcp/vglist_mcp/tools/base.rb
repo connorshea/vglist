@@ -69,6 +69,16 @@ module VglistMcp
       # list, and the replay count can be reset to 0.
       CLEARABLE_PROPERTIES = %w[completion_status rating hours_played start_date completion_date].freeze
 
+      # The cover sizes a tool can ask for, from Game::COVER_SIZES. Tools
+      # default to small, which is what the MCP Apps views show.
+      COVER_SIZES = Game::COVER_SIZES.keys.map(&:to_s).freeze
+
+      COVER_SIZE_PROPERTY = {
+        type: 'string',
+        enum: COVER_SIZES,
+        description: "Which size of cover image to return: #{Game::COVER_SIZES.map { |size, (width, height)| "#{size} (at most #{width}x#{height})" }.join(', ')}. Defaults to small. Only ask for a larger size when you will show a cover larger than 200x300. A cover that was uploaded recently can come back at its original size, which may be larger."
+      }.freeze
+
       # What library_entry reads, so a page of entries doesn't load each
       # game, cover, platform, and store with its own query.
       ENTRY_PRELOADS = [:platforms, :stores, { game: AttachmentPreloads::COVER }].freeze
@@ -118,14 +128,15 @@ module VglistMcp
         # A library entry. `has_review` says whether the user wrote a review
         # (`comments`, which is blank rather than NULL when there is none);
         # with include_review: true the review text is included as `review`.
+        # cover_size is one of COVER_SIZES; see `cover`.
         # The review is read-only: no tool can set, edit, or clear it.
-        def library_entry(game_purchase, include_review: false)
+        def library_entry(game_purchase, include_review: false, cover_size: :small)
           entry = {
             game: {
               id: game_purchase.game.id,
               name: game_purchase.game.name,
               url: game_url(game_purchase.game),
-              cover: cover(game_purchase.game)
+              cover: cover(game_purchase.game, size: cover_size)
             },
             completion_status: game_purchase.completion_status,
             rating: game_purchase.rating,
@@ -143,12 +154,15 @@ module VglistMcp
           entry
         end
 
-        # The game's small cover (at most 200x300), or nil when it has none.
-        # width and height are the original image's, which every size keeps
-        # the shape of, so a view can reserve the right space before the image
-        # loads. They're nil until Active Storage has analyzed the upload.
-        def cover(game)
-          image = game.sized_cover(:small)
+        # The game's cover at `size`, a key of Game::COVER_SIZES (small, at
+        # most 200x300, by default), or nil when it has none. If that size
+        # hasn't been made yet, ReadyVariant returns the original upload, so the
+        # file can be larger than the size asked for. width and height are the
+        # original image's, not the returned file's: every size keeps the
+        # original's shape, so a view can reserve the right space before the
+        # image loads. They're nil until Active Storage has analyzed the upload.
+        def cover(game, size: :small)
+          image = game.sized_cover(size.to_sym)
           return nil if image.nil?
 
           metadata = game.cover.blob.metadata

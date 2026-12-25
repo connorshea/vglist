@@ -199,6 +199,44 @@ RSpec.describe 'MCP server', type: :request do
     it 'reports a missing game as a tool error' do
       expect(call_tool('get_game', { game_id: 0 })).to include('isError' => true)
     end
+
+    describe 'cover_size' do
+      let(:game) { create(:game_with_cover) }
+
+      # The URL a request returns for this size of the cover.
+      def variant_url(size)
+        ActiveStorage::Current.set(url_options: { protocol: 'http', host: 'www.example.com', port: nil }) { game.cover.variant(size).url }
+      end
+
+      before(:each) do
+        Game::COVER_SIZES.each_key { |size| game.cover.variant(size).processed }
+        create(:game_purchase, user: member, game: game)
+      end
+
+      def cover_url(arguments = {})
+        call_tool('get_game', { game_id: game.id }.merge(arguments))['structuredContent']['my_library_entry']['game']['cover']['url']
+      end
+
+      it 'returns the small cover by default' do
+        expect(cover_url).to eq(variant_url(:small))
+      end
+
+      it 'returns the cover in the size asked for', :aggregate_failures do
+        Game::COVER_SIZES.each_key do |size|
+          expect(cover_url(cover_size: size.to_s)).to eq(variant_url(size))
+        end
+      end
+
+      it 'rejects an unknown size' do
+        expect(call_tool('get_game', { game_id: game.id, cover_size: 'huge' })['isError']).to be(true)
+      end
+
+      it 'returns a null cover for a game without one' do
+        coverless = create(:game_purchase, user: member)
+        entry = call_tool('get_game', { game_id: coverless.game_id, cover_size: 'large' })['structuredContent']['my_library_entry']
+        expect(entry['game']['cover']).to be_nil
+      end
+    end
   end
 
   describe 'list_platforms_and_stores' do
@@ -339,6 +377,43 @@ RSpec.describe 'MCP server', type: :request do
       expect(call_tool('get_my_library', { completion_statuses: ['beaten'] })['isError']).to be(true)
       expect(call_tool('get_my_library', { completion_status: 'paused' })['isError']).to be(true)
       expect(call_tool('get_my_library', { completion_statuses: nil })['isError']).to be(true)
+    end
+
+    describe 'cover_size' do
+      let(:game) { create(:game_with_cover, name: 'A') }
+
+      # The URL a request returns for this size of the cover.
+      def variant_url(size)
+        ActiveStorage::Current.set(url_options: { protocol: 'http', host: 'www.example.com', port: nil }) { game.cover.variant(size).url }
+      end
+
+      before(:each) do
+        Game::COVER_SIZES.each_key { |size| game.cover.variant(size).processed }
+        create(:game_purchase, user: member, game: game)
+      end
+
+      def covers(arguments = {})
+        call_tool('get_my_library', arguments)['structuredContent']['entries'].map { |entry| entry['game']['cover']&.fetch('url') }
+      end
+
+      it 'returns the small cover by default' do
+        expect(covers).to eq([variant_url(:small)])
+      end
+
+      it 'returns covers in the size asked for', :aggregate_failures do
+        Game::COVER_SIZES.each_key do |size|
+          expect(covers(cover_size: size.to_s)).to eq([variant_url(size)])
+        end
+      end
+
+      it 'rejects an unknown size' do
+        expect(call_tool('get_my_library', { cover_size: 'huge' })['isError']).to be(true)
+      end
+
+      it 'returns a null cover for a game without one' do
+        create(:game_purchase, user: member, game: create(:game, name: 'B'))
+        expect(covers(cover_size: 'large')).to eq([variant_url(:large), nil])
+      end
     end
   end
 
