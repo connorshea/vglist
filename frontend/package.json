@@ -38,7 +38,7 @@
     "@sentry/vite-plugin": "11.27.0",
     "@types/lodash-es": "^4.17.12",
     "@vitejs/plugin-vue": "^6.1.1",
-    "@vue/content-mapper": "4.0.0-alpha.14",
+    "@vue/content-mapper": "4.0.0-alpha.17",
     "@vue/test-utils": "^2.6.0",
     "graphql-schema-linter": "^3.0.1",
     "jsdom": "^31.3.0",
