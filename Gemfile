@@ -24,7 +24,7 @@ gem 'jwt', '~> 3.5'
 gem 'webauthn', '~> 3.5'
 
 # Model Context Protocol server, for the admin-only /mcp endpoint.
-gem 'mcp', '~> 1.14'
+gem 'mcp', '~> 1.15'
 
 # Use kaminari for pagination.
 gem 'kaminari', '~> 1.3'
@@ -81,7 +81,7 @@ gem "rack-attack", "~> 6.7"
 gem 'parallel', '~> 2.3', require: false
 
 # For tracking changes to records.
-gem 'paper_trail', '~> 17.0'
+gem 'paper_trail', '~> 17.1'
 
 group :development, :test do
   # Call 'byebug' anywhere in the code to stop execution and get a debugger console
@@ -111,7 +111,7 @@ group :development, :test do
   gem 'factory_bot_rails', '~> 6.5'
 
   # Code coverage
-  gem 'simplecov', '~> 1.3', require: false
+  gem 'simplecov', '~> 1.4', require: false
 
   # Shoulda-matchers for writing better tests on models.
   gem 'shoulda-matchers', '8.0.1'
@@ -123,7 +123,7 @@ group :development, :test do
   gem 'fuubar', '~> 2.5.1'
 
   # Run the test suite across multiple processes to speed it up.
-  gem 'parallel_tests', '~> 5.9'
+  gem 'parallel_tests', '~> 5.10'
 
   # Pundit matchers for simplifying policy testing.
   gem 'pundit-matchers', '~> 4.0.0'
