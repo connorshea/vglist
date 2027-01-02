@@ -25,7 +25,7 @@
 # Pinned by digest so every build uses the exact same base. Dependabot
 # (docker ecosystem) bumps the tag and digest together; keep the Ruby
 # version in step with mise.toml, Gemfile and the CI workflows.
-FROM ruby:4.0.10-slim-trixie@sha256:ccc3afdcf3fdf474e7faea6b82ee071e5744c1c045bbf126cc9ecd407f8ce0df AS base
+FROM ruby:4.1.0-slim-trixie@sha256:3f3a5326879d9881702b780805a42d9b2865ba103564f66a60c7eb8adcfeac6a AS base
 
 WORKDIR /rails
 
